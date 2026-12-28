@@ -5,6 +5,11 @@ import {
   ref as storageRef,
   uploadBytesResumable,
 } from 'firebase/storage';
+import {
+  MOYNAPAY_DEPOSIT_DEFAULTS,
+  normalizeMoynaPayDeposit,
+  type MoynaPayDepositConfig,
+} from '../utils/moynapayDeposit';
 import { DEFAULT_CATEGORIES, HERO_SLIDES } from '../data/catalog';
 import { rtdb, storage } from '../firebase';
 import type {
@@ -693,27 +698,25 @@ export async function savePaymentGatewaysRtdb(
 const MOYNAPAY_DEPOSIT_PATH = 'settings/automatedGateways/moynapay';
 
 export function subscribeMoynaPayDeposit(
-  onUpdate: (enabled: boolean) => void,
-  onError?: () => void
+  onUpdate: (config: MoynaPayDepositConfig) => void
 ): () => void {
   return onValue(
     ref(rtdb, MOYNAPAY_DEPOSIT_PATH),
     (snapshot) => {
-      const data = snapshot.val() as { enabled?: unknown } | null;
+      const data = snapshot.val();
       console.log('automatedGateways:', { moynapay: data });
-      onUpdate(data?.enabled === true);
+      onUpdate(normalizeMoynaPayDeposit(data));
     },
     (error) => {
       console.warn('MoynaPay deposit setting unavailable:', error.message);
-      onUpdate(false);
-      onError?.();
+      onUpdate(MOYNAPAY_DEPOSIT_DEFAULTS);
     }
   );
 }
 
-export async function saveMoynaPayDepositEnabled(enabled: boolean): Promise<void> {
+export async function saveMoynaPayDeposit(changes: Partial<MoynaPayDepositConfig>): Promise<void> {
   try {
-    await update(ref(rtdb, MOYNAPAY_DEPOSIT_PATH), { enabled, updatedAtMs: Date.now() });
+    await update(ref(rtdb, MOYNAPAY_DEPOSIT_PATH), { ...changes, updatedAtMs: Date.now() });
   } catch (error) {
     throw mapRtdbError(error, MOYNAPAY_DEPOSIT_PATH);
   }

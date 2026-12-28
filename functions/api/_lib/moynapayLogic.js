@@ -653,9 +653,11 @@ export const WALLET_DEPOSIT_DEFAULT_MIN_BDT = 100;
 export const WALLET_DEPOSIT_MAX_BDT = 50000;
 export const WALLET_BALANCE_CAP_BDT = 500000; // matches firestore.rules
 
-export function validateDepositAmount(rawAmount, configuredMin) {
-  const min = Math.max(1, Number(configuredMin) || WALLET_DEPOSIT_DEFAULT_MIN_BDT);
-  const max = WALLET_DEPOSIT_MAX_BDT;
+export function validateDepositAmount(rawAmount, limits) {
+  const whole = (v, fallback) =>
+    Number.isInteger(v) && v >= 1 && v <= WALLET_BALANCE_CAP_BDT ? v : fallback;
+  const min = whole(limits?.minAmount, WALLET_DEPOSIT_DEFAULT_MIN_BDT);
+  const max = whole(limits?.maxAmount, WALLET_DEPOSIT_MAX_BDT);
   const amount = Number(rawAmount);
   if (!Number.isInteger(amount) || amount < min || amount > max) {
     return { valid: false, error: `Enter a whole amount between ৳${min} and ৳${max}.` };

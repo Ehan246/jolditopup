@@ -38,7 +38,10 @@ test('no credit on wrong amount, status or reference', async () => {
   }
 });
 
-test('deposit limits', () => {
+test('deposit limits use settings, else defaults', () => {
   for (const a of [99, 50001, 100.5, 'abc']) assert.equal(validateDepositAmount(a).valid, false);
   assert.equal(validateDepositAmount(100).valid, true);
+  const limits = { minAmount: 10, maxAmount: 25000 };
+  assert.equal(validateDepositAmount(10, limits).valid, true);
+  assert.equal(validateDepositAmount(25001, limits).valid, false);
 });

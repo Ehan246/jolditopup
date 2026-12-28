@@ -27,6 +27,7 @@ import type {
   RefundRequest,
 } from '../types/store';
 import { formatCheckoutInstructions } from '../utils/adminLogic';
+import { MOYNAPAY_DEPOSIT_DEFAULTS, type MoynaPayDepositConfig } from '../utils/moynapayDeposit';
 import { buildWalletTransactions } from '../utils/dashboardLogic';
 import { formatBdt, validateDepositInput } from '../utils/orderLogic';
 import {
@@ -164,8 +165,9 @@ export function WalletView({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [txFilter, setTxFilter] = useState<'all' | 'credit' | 'debit'>('all');
 
-  const [moynapayActive, setMoynapayActive] = useState<boolean>(false);
-  useEffect(() => subscribeMoynaPayDeposit(setMoynapayActive), []);
+  const [moynapay, setMoynapay] = useState<MoynaPayDepositConfig>(MOYNAPAY_DEPOSIT_DEFAULTS);
+  useEffect(() => subscribeMoynaPayDeposit(setMoynapay), []);
+  const moynapayActive = moynapay.enabled;
   const isMoynaPay = moynapayActive && selectedMethodId === 'moynapay';
 
   useEffect(() => {
@@ -190,14 +192,20 @@ export function WalletView({
     ? resolveDepositMethodChannelType(activeMethod)
     : 'mfs';
 
-  const methodMinBdt = Math.max(
-    1,
-    activeMethod?.minAmount ?? generalSettings?.minWalletDepositBdt ?? 100
-  );
+  const methodMinBdt = isMoynaPay
+    ? moynapay.minAmount
+    : Math.max(1, activeMethod?.minAmount ?? generalSettings?.minWalletDepositBdt ?? 100);
   const methodMaxBdt = Math.max(
     methodMinBdt,
-    Math.min(500000, activeMethod?.maxAmount ?? 50000)
+    Math.min(500000, isMoynaPay ? moynapay.maxAmount : activeMethod?.maxAmount ?? 50000)
   );
+  const moynapayAmountError =
+    isMoynaPay &&
+    (!Number.isInteger(Number(amountStr)) ||
+      Number(amountStr) < methodMinBdt ||
+      Number(amountStr) > methodMaxBdt)
+      ? `${moynapay.displayName} accepts whole amounts from ${formatBdt(methodMinBdt)} to ${formatBdt(methodMaxBdt)}.`
+      : null;
 
   const allTransactions = useMemo(
     () => buildWalletTransactions(orders, deposits, refundRequests),
@@ -253,10 +261,9 @@ export function WalletView({
 
     if (isMoynaPay) {
       const value = Number(amountStr);
-      if (!Number.isInteger(value) || value < methodMinBdt || value > methodMaxBdt) {
-        const msg = `Enter a whole amount between ${formatBdt(methodMinBdt)} and ${formatBdt(methodMaxBdt)}.`;
-        setErrorMsg(msg);
-        onToast?.('error', msg);
+      if (moynapayAmountError) {
+        setErrorMsg(moynapayAmountError);
+        onToast?.('error', moynapayAmountError);
         return;
       }
       setSubmitting(true);
@@ -461,6 +468,7 @@ export function WalletView({
                     type="button"
                     aria-pressed={isMoynaPay}
                     data-testid="deposit-method-card-moynapay"
+                    style={{ order: moynapay.order }}
                     onClick={() => {
                       setSelectedMethodId('moynapay');
                       setErrorMsg(null);
@@ -471,8 +479,25 @@ export function WalletView({
                         : 'border-[var(--card-border-dark)] bg-[var(--page-bg-dark)] text-slate-200 hover:border-slate-700'
                     }`}
                   >
-                    <span className="text-xs sm:text-sm font-semibold text-white">Pay with MoynaPay</span>
-                    <p className="text-xs text-slate-400 leading-snug">Automatic, verified online payment</p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {moynapay.logoUrl && (
+                        <img
+                          src={moynapay.logoUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-8 h-8 object-contain rounded-lg shrink-0"
+                        />
+                      )}
+                      <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                        {moynapay.displayName}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 line-clamp-2 leading-snug">
+                      {moynapay.shortDescription}
+                    </p>
+                    <p className="text-[11px] font-mono-tabular text-slate-400">
+                      {formatBdt(moynapay.minAmount)} – {formatBdt(moynapay.maxAmount)}
+                    </p>
                   </button>
                 )}
                 {activeMethods.map((method) => {
@@ -487,6 +512,7 @@ export function WalletView({
                       type="button"
                       aria-pressed={selected}
                       data-testid={`deposit-method-card-${method.id}`}
+                      style={{ order: Number.isFinite(method.order) ? method.order : 999 }}
                       onClick={() => {
                         setSelectedMethodId(method.id);
                         setErrorMsg(null);
@@ -646,6 +672,9 @@ export function WalletView({
               onChange={(e) => setAmountStr(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60"
             />
+            {moynapayAmountError && (
+              <p role="alert" className="mt-1.5 text-xs text-rose-300">{moynapayAmountError}</p>
+            )}
           </div>
 
           {/* 4. Sender Number & TrxID (manual methods only) */}

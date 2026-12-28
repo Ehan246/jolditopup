@@ -96,7 +96,7 @@ export async function onRequestPost(context) {
     // Wallet deposit: no cart, amount validated server-side
     if (body.type === 'deposit') {
       return await createDeposit({
-        fb, apiKey, request, authUser, userSnap, generalSettings,
+        fb, apiKey, request, authUser, userSnap, limits: gatewayConfig?.moynapay,
         rawAmount: body.amount, cusName, cusEmail,
       });
     }
@@ -335,12 +335,12 @@ export async function onRequestPost(context) {
 }
 
 async function createDeposit({
-  fb, apiKey, request, authUser, userSnap, generalSettings, rawAmount, cusName, cusEmail,
+  fb, apiKey, request, authUser, userSnap, limits, rawAmount, cusName, cusEmail,
 }) {
   if (!userSnap.exists) {
     return jsonResponse({ error: 'User profile not found. Please sign in again.' }, 400);
   }
-  const check = validateDepositAmount(rawAmount, generalSettings?.minWalletDepositBdt);
+  const check = validateDepositAmount(rawAmount, limits);
   if (!check.valid) return jsonResponse({ error: check.error }, 400);
   if (Number(userSnap.data?.walletBalance ?? 0) + check.amount > WALLET_BALANCE_CAP_BDT) {
     return jsonResponse({ error: 'This deposit would exceed the maximum wallet balance.' }, 400);

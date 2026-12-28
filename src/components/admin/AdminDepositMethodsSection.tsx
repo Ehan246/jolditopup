@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { uploadToCloudinary } from '../../services/cloudinaryService';
 import type { DepositMethodConfig } from '../../types/store';
+import { subscribeMoynaPayDeposit } from '../../services/realtimeCmsService';
+import type { MoynaPayDepositConfig } from '../../utils/moynapayDeposit';
 import { MoynaPayDepositRow } from './MoynaPayDepositRow';
 import { validateDepositMethodInput } from '../../utils/paymentGatewayUtils';
 
@@ -54,6 +56,9 @@ export function AdminDepositMethodsSection({
   const [formState, setFormState] = useState<DepositMethodConfig>(DEFAULT_NEW_DEPOSIT_METHOD);
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [modalErr, setModalErr] = useState<string | null>(null);
+
+  const [moynapay, setMoynapay] = useState<MoynaPayDepositConfig | null>(null);
+  useEffect(() => subscribeMoynaPayDeposit(setMoynapay), []);
 
   useEffect(() => {
     setMethods(depositMethods);
@@ -195,6 +200,9 @@ export function AdminDepositMethodsSection({
     }
   };
 
+  // Position of the MoynaPay row among the manual methods
+  const moynapayIndex = methods.filter((m) => m.order < (moynapay?.order ?? 0)).length;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark p-6 rounded-2xl shadow-xl">
@@ -242,9 +250,10 @@ export function AdminDepositMethodsSection({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm text-slate-300">
-              <MoynaPayDepositRow />
               {methods.map((method, idx) => (
-                <tr key={method.id} className="hover:bg-slate-800/50 transition-colors">
+                <Fragment key={method.id}>
+                {idx === moynapayIndex && <MoynaPayDepositRow config={moynapay} />}
+                <tr className="hover:bg-slate-800/50 transition-colors">
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col gap-1">
@@ -329,6 +338,7 @@ export function AdminDepositMethodsSection({
                     </div>
                   </td>
                 </tr>
+                </Fragment>
               ))}
               {methods.length === 0 && (
                 <tr>
@@ -337,6 +347,7 @@ export function AdminDepositMethodsSection({
                   </td>
                 </tr>
               )}
+              {moynapayIndex >= methods.length && <MoynaPayDepositRow config={moynapay} />}
             </tbody>
           </table>
         </div>

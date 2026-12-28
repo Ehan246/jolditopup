@@ -665,12 +665,113 @@ export function validateDepositAmount(rawAmount, limits) {
   return { valid: true, amount };
 }
 
-export function extractVerifyFields(raw) {
+function parseMetadataObject(rawMeta) {
+  if (rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta)) {
+    return { obj: rawMeta, type: 'object' };
+  }
+  if (typeof rawMeta === 'string') {
+    const trimmed = rawMeta.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return { obj: parsed, type: 'json-string' };
+        }
+      } catch {
+        return { obj: {}, type: 'unparseable-string' };
+      }
+    }
+    return { obj: {}, type: trimmed ? 'string' : 'empty' };
+  }
+  return { obj: {}, type: rawMeta === undefined || rawMeta === null ? 'missing' : typeof rawMeta };
+}
+
+function resolveOrderRefFromSources({ meta, nested, root, transactionId }) {
+  const candidates = [
+    ['metadata.order_id', meta.order_id],
+    ['metadata.orderId', meta.orderId],
+    ['metadata.cus_order_id', meta.cus_order_id],
+    ['metadata.order_ref', meta.order_ref],
+    ['metadata.orderRef', meta.orderRef],
+    ['metadata.ref', meta.ref],
+    ['metadata.reference', meta.reference],
+    ['metadata.custom_id', meta.custom_id],
+    ['data.order_id', nested.order_id],
+    ['data.orderId', nested.orderId],
+    ['data.cus_order_id', nested.cus_order_id],
+    ['data.order_ref', nested.order_ref],
+    ['data.orderRef', nested.orderRef],
+    ['data.ref', nested.ref],
+    ['data.reference', nested.reference],
+    ['data.custom_id', nested.custom_id],
+    ['order_id', root.order_id],
+    ['orderId', root.orderId],
+    ['cus_order_id', root.cus_order_id],
+    ['order_ref', root.order_ref],
+    ['orderRef', root.orderRef],
+    ['ref', root.ref],
+    ['reference', root.reference],
+    ['custom_id', root.custom_id],
+  ];
+
+  for (const [source, value] of candidates) {
+    const clean = sanitizeText(value, 128);
+    if (clean) return { orderId: clean, orderIdSource: source };
+  }
+
+  // Only treat invoice_id as an order reference when it is distinct from the gateway transactionId.
+  const invoiceCandidates = [
+    ['metadata.invoice_id', meta.invoice_id],
+    ['metadata.invoiceId', meta.invoiceId],
+    ['data.invoice_id', nested.invoice_id],
+    ['data.invoiceId', nested.invoiceId],
+    ['invoice_id', root.invoice_id],
+    ['invoiceId', root.invoiceId],
+  ];
+  for (const [source, value] of invoiceCandidates) {
+    const clean = sanitizeText(value, 128);
+    if (clean && clean !== transactionId) {
+      return { orderId: clean, orderIdSource: source };
+    }
+  }
+
+  return { orderId: '', orderIdSource: '' };
+}
+
+export function extractCreateTransactionId(raw) {
   const root = raw && typeof raw === 'object' ? raw : {};
   const nested =
     root.data && typeof root.data === 'object' && !Array.isArray(root.data)
       ? root.data
       : root;
+  return sanitizeText(
+    nested.transaction_id ??
+      nested.transactionId ??
+      nested.payment_id ??
+      nested.paymentId ??
+      nested.trx_id ??
+      nested.trxId ??
+      nested.invoice_id ??
+      nested.invoiceId ??
+      root.transaction_id ??
+      root.transactionId ??
+      root.payment_id ??
+      root.paymentId ??
+      root.trx_id ??
+      root.trxId ??
+      root.invoice_id ??
+      root.invoiceId ??
+      '',
+    120
+  );
+}
+
+export function extractVerifyFields(raw) {
+  const root = raw && typeof raw === 'object' ? raw : {};
+  const hasNestedData = Boolean(
+    root.data && typeof root.data === 'object' && !Array.isArray(root.data)
+  );
+  const nested = hasNestedData ? root.data : root;
 
   const statusRaw =
     nested.status ?? root.status ?? nested.payment_status ?? root.payment_status ?? '';
@@ -681,8 +782,12 @@ export function extractVerifyFields(raw) {
       nested.transactionId ??
       nested.trx_id ??
       nested.trxId ??
+      nested.payment_id ??
+      nested.paymentId ??
       root.transaction_id ??
       root.transactionId ??
+      root.payment_id ??
+      root.paymentId ??
       '',
     120
   );
@@ -693,18 +798,28 @@ export function extractVerifyFields(raw) {
       nested.paidAmount ??
       root.amount ??
       root.paid_amount ??
+      root.paidAmount ??
       NaN
   );
 
-  const meta =
-    (nested.metadata && typeof nested.metadata === 'object' && nested.metadata) ||
-    (root.metadata && typeof root.metadata === 'object' && root.metadata) ||
-    {};
+  const nestedMetaParsed = parseMetadataObject(nested.metadata);
+  const rootMetaParsed = parseMetadataObject(root.metadata);
+  const metaParsed =
+    Object.keys(nestedMetaParsed.obj).length > 0
+      ? nestedMetaParsed
+      : Object.keys(rootMetaParsed.obj).length > 0
+        ? rootMetaParsed
+        : nestedMetaParsed.type !== 'missing'
+          ? nestedMetaParsed
+          : rootMetaParsed;
+  const meta = metaParsed.obj;
 
-  const orderId = sanitizeText(
-    meta.order_id ?? meta.orderId ?? nested.order_id ?? root.order_id ?? '',
-    128
-  );
+  const { orderId, orderIdSource } = resolveOrderRefFromSources({
+    meta,
+    nested: hasNestedData ? root.data : {},
+    root,
+    transactionId,
+  });
 
   const paymentMethodLabel = sanitizeText(
     nested.payment_method ?? nested.paymentMethod ?? root.payment_method ?? 'emonpay',
@@ -716,13 +831,40 @@ export function extractVerifyFields(raw) {
     transactionId,
     amount: Number.isFinite(amountNum) ? amountNum : NaN,
     orderId,
+    orderIdSource,
+    metadataType: metaParsed.type,
+    metadataKeys: Object.keys(meta),
     paymentMethodLabel,
+  };
+}
+
+export function summarizeVerifyPayload(raw) {
+  const root = raw && typeof raw === 'object' ? raw : {};
+  const hasNestedData = Boolean(
+    root.data && typeof root.data === 'object' && !Array.isArray(root.data)
+  );
+  const parsed = extractVerifyFields(raw);
+  return {
+    topLevelFields: Object.keys(root).join(','),
+    dataFields: hasNestedData ? Object.keys(root.data).join(',') : '(none)',
+    metadataType: parsed.metadataType,
+    metadataFields: parsed.metadataKeys.join(',') || '(none)',
+    status: parsed.status || 'UNKNOWN',
+    amount: Number.isFinite(parsed.amount) ? parsed.amount : null,
+    hasOrderId: Boolean(parsed.orderId),
+    orderIdSource: parsed.orderIdSource || '(none)',
+    hasTransactionId: Boolean(parsed.transactionId),
   };
 }
 
 export function validateEmonPayVerifyResult(
   rawVerifyResponse,
-  { expectedAmount, expectedOrderId } = {}
+  {
+    expectedAmount,
+    expectedOrderId,
+    expectedTransactionId = '',
+    allowMissingOrderIdFallback = false,
+  } = {}
 ) {
   const parsed = extractVerifyFields(rawVerifyResponse);
 
@@ -732,16 +874,6 @@ export function validateEmonPayVerifyResult(
       reason: 'STATUS_NOT_COMPLETED',
       status: parsed.status || 'UNKNOWN',
       error: `Payment is not completed (gateway status: ${parsed.status || 'UNKNOWN'}).`,
-      parsed,
-    };
-  }
-
-  if (expectedOrderId && parsed.orderId !== expectedOrderId) {
-    return {
-      ok: false,
-      reason: 'ORDER_ID_MISMATCH',
-      status: parsed.status,
-      error: 'Verified transaction order ID does not match the requested order.',
       parsed,
     };
   }
@@ -770,12 +902,61 @@ export function validateEmonPayVerifyResult(
     };
   }
 
+  let usedOrderIdFallback = false;
+  if (expectedOrderId) {
+    if (parsed.orderId && parsed.orderId !== expectedOrderId) {
+      return {
+        ok: false,
+        reason: 'ORDER_ID_MISMATCH',
+        status: parsed.status,
+        error: 'Verified transaction order ID does not match the requested order.',
+        parsed,
+      };
+    }
+
+    if (!parsed.orderId) {
+      if (!allowMissingOrderIdFallback) {
+        return {
+          ok: false,
+          reason: 'ORDER_ID_MISMATCH',
+          status: parsed.status,
+          error: 'Verified transaction order ID does not match the requested order.',
+          parsed,
+        };
+      }
+
+      const storedTxnId = sanitizeText(expectedTransactionId, 120);
+      if (!storedTxnId) {
+        return {
+          ok: false,
+          reason: 'MISSING_ORDER_ID_NO_STORED_TXN',
+          status: parsed.status,
+          error:
+            'EmonPay did not return an order reference and no create-time transaction ID is stored to verify this payment safely.',
+          parsed,
+        };
+      }
+      if (!parsed.transactionId || parsed.transactionId !== storedTxnId) {
+        return {
+          ok: false,
+          reason: 'TRANSACTION_ID_MISMATCH',
+          status: parsed.status,
+          error: 'Verified transaction ID does not match the transaction created for this order.',
+          parsed,
+        };
+      }
+      usedOrderIdFallback = true;
+    }
+  }
+
   return {
     ok: true,
     status: parsed.status,
     paidAmount: Math.round(parsed.amount * 100) / 100,
     transactionId: parsed.transactionId,
     orderId: parsed.orderId || expectedOrderId || '',
+    usedOrderIdFallback,
+    orderIdSource: usedOrderIdFallback ? 'fallback:txnId+amount' : parsed.orderIdSource,
     parsed,
   };
 }
@@ -799,14 +980,18 @@ export function extractWebhookTransactionId(body) {
 
 export function extractWebhookOrderId(body) {
   if (!body || typeof body !== 'object') return '';
-  const data =
-    body.data && typeof body.data === 'object' ? body.data : body;
-  const meta =
-    (data.metadata && typeof data.metadata === 'object' && data.metadata) ||
-    (body.metadata && typeof body.metadata === 'object' && body.metadata) ||
-    {};
-  return sanitizeText(
-    meta.order_id ?? meta.orderId ?? data.order_id ?? body.order_id ?? '',
-    128
-  );
+  const nested =
+    body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+      ? body.data
+      : {};
+  const nestedMeta = parseMetadataObject(nested.metadata).obj;
+  const rootMeta = parseMetadataObject(body.metadata).obj;
+  const meta = Object.keys(nestedMeta).length > 0 ? nestedMeta : rootMeta;
+  const transactionId = extractWebhookTransactionId(body);
+  return resolveOrderRefFromSources({
+    meta,
+    nested,
+    root: body,
+    transactionId,
+  }).orderId;
 }

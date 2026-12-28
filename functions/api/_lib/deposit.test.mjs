@@ -45,3 +45,32 @@ test('deposit limits use settings, else defaults', () => {
   assert.equal(validateDepositAmount(10, limits).valid, true);
   assert.equal(validateDepositAmount(25001, limits).valid, false);
 });
+
+test('fallback credits deposit only when stored create-time txnId matches', async () => {
+  const fallbackOk = {
+    status: 'COMPLETED',
+    paidAmount: 500,
+    transactionId: 'IKMLQA475072',
+    usedOrderIdFallback: true,
+    parsed: { orderId: '' },
+  };
+
+  // Missing stored txnId -> rejects
+  const fbMissing = fakeFirebase();
+  await assert.rejects(run(fbMissing, fallbackOk));
+  assert.equal(fbMissing.db['users/u1'].walletBalance, 100);
+
+  // Mismatched stored txnId -> rejects
+  const fbMismatch = fakeFirebase();
+  fbMismatch.db['paymentTransactions/dep1'].txnId = 'DIFFERENT_TXN';
+  await assert.rejects(run(fbMismatch, fallbackOk));
+  assert.equal(fbMismatch.db['users/u1'].walletBalance, 100);
+
+  // Exact matching stored txnId -> credits once
+  const fbMatch = fakeFirebase();
+  fbMatch.db['paymentTransactions/dep1'].txnId = 'IKMLQA475072';
+  assert.equal((await run(fbMatch, fallbackOk)).alreadyProcessed, false);
+  assert.equal((await run(fbMatch, fallbackOk)).alreadyProcessed, true);
+  assert.equal(fbMatch.db['users/u1'].walletBalance, 600);
+  assert.equal(fbMatch.db['deposits/dep1'].status, 'Completed');
+});

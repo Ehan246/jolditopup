@@ -2514,7 +2514,7 @@ export function normalizeSiteSettings(
     const pg = rawAutomated as Record<string, unknown>;
     paymentGateways = {
       emonpayEnabled:
-        typeof pg.emonpayEnabled === 'boolean' ? pg.emonpayEnabled : false,
+        pg.emonpayEnabled === true || pg.emonpayEnabled === 'true',
       sslcommerzEnabled: Boolean(pg.sslcommerzEnabled),
       sslcommerzSandbox:
         typeof pg.sslcommerzSandbox === 'boolean' ? pg.sslcommerzSandbox : true,

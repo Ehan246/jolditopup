@@ -18,6 +18,10 @@ export const EMONPAY_DEPOSIT_DEFAULTS: EmonPayDepositConfig = {
   order: 0,
 };
 
+export function isEmonPayFlagEnabled(raw: unknown): boolean {
+  return raw === true || raw === 'true';
+}
+
 export function normalizeEmonPayDeposit(raw: unknown): EmonPayDepositConfig {
   const d = (raw ?? {}) as Partial<Record<keyof EmonPayDepositConfig, unknown>>;
   const def = EMONPAY_DEPOSIT_DEFAULTS;
@@ -26,7 +30,7 @@ export function normalizeEmonPayDeposit(raw: unknown): EmonPayDepositConfig {
   const text = (v: unknown, fallback: string) =>
     typeof v === 'string' && v.trim() ? v.trim() : fallback;
   return {
-    enabled: d.enabled === true,
+    enabled: isEmonPayFlagEnabled(d.enabled),
     minAmount: whole(d.minAmount, def.minAmount),
     maxAmount: whole(d.maxAmount, def.maxAmount),
     logoUrl: text(d.logoUrl, ''),

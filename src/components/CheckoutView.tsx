@@ -74,6 +74,7 @@ import {
   validateMinOrderAmount,
   validatePayment,
 } from '../utils/orderLogic';
+import { isEmonPayFlagEnabled } from '../utils/emonpayDeposit';
 import { OrderSuccessView } from './OrderSuccessView';
 import { ProductArtwork } from './ProductArtwork';
 import { SkeletonPaymentGrid } from './Skeletons';
@@ -243,12 +244,23 @@ export function CheckoutView({
     [paymentMethods]
   );
 
-  const emonpayActive = automatedGateways?.emonpayEnabled === true;
+  const emonpayActive = isEmonPayFlagEnabled(automatedGateways?.emonpayEnabled);
 
   const minOrderBdt = Math.max(1, generalSettings?.minOrderAmountBdt ?? 1);
 
   const [gatewayFilter, setGatewayFilter] =
     useState<GatewayCategoryFilter>('all');
+
+  useEffect(() => {
+    console.log('emonpay settings:', {
+      scope: 'checkout',
+      path: 'settings/automatedGateways/emonpayEnabled',
+      raw: automatedGateways?.emonpayEnabled,
+      enabled: emonpayActive,
+      gatewayFilter,
+      data: automatedGateways ?? null,
+    });
+  }, [automatedGateways, emonpayActive, gatewayFilter]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId | ''>(
     initialPaymentMethod
   );

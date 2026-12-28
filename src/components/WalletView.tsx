@@ -27,7 +27,11 @@ import type {
   RefundRequest,
 } from '../types/store';
 import { formatCheckoutInstructions } from '../utils/adminLogic';
-import { EMONPAY_DEPOSIT_DEFAULTS, type EmonPayDepositConfig } from '../utils/emonpayDeposit';
+import {
+  EMONPAY_DEPOSIT_DEFAULTS,
+  isEmonPayFlagEnabled,
+  type EmonPayDepositConfig,
+} from '../utils/emonpayDeposit';
 import { buildWalletTransactions } from '../utils/dashboardLogic';
 import { formatBdt, validateDepositInput } from '../utils/orderLogic';
 import {
@@ -167,8 +171,18 @@ export function WalletView({
 
   const [emonpay, setEmonpay] = useState<EmonPayDepositConfig>(EMONPAY_DEPOSIT_DEFAULTS);
   useEffect(() => subscribeEmonPayDeposit(setEmonpay), []);
-  const emonpayActive = emonpay.enabled;
+  const emonpayActive = isEmonPayFlagEnabled(emonpay.enabled);
   const isEmonPay = emonpayActive && selectedMethodId === 'emonpay';
+
+  useEffect(() => {
+    console.log('emonpay settings:', {
+      scope: 'wallet-deposit',
+      path: 'settings/automatedGateways/emonpay/enabled',
+      raw: emonpay.enabled,
+      enabled: emonpayActive,
+      data: emonpay,
+    });
+  }, [emonpay, emonpayActive]);
 
   useEffect(() => {
     if (isEmonPay) return;

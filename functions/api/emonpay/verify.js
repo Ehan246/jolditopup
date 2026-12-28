@@ -3,6 +3,7 @@ import {
   extractVerifyFields,
   jsonResponse,
   sanitizeText,
+  summarizeVerifyPayload,
   validateEmonPayVerifyResult,
 } from '../_lib/emonpayLogic.js';
 import {
@@ -123,12 +124,39 @@ async function handleVerifyRequest(request, env, params = {}) {
     );
   }
 
-  // 5. Enforce status === 'COMPLETED', orderId match, and amount match
+  // 5. Enforce status === 'COMPLETED', amount match, and orderId match (or safe fallback if gateway omits order ref)
   const expectedAmount = Number(txnDoc.data?.amount ?? 0);
+  const storedTxnId = sanitizeText(txnDoc.data?.txnId, 120);
+  const payloadSummary = summarizeVerifyPayload(verifyCall.raw);
   const validation = validateEmonPayVerifyResult(verifyCall.raw, {
     expectedAmount,
     expectedOrderId: txnDoc.id,
+    expectedTransactionId: storedTxnId,
+    allowMissingOrderIdFallback: true,
   });
+
+  console.log('[emonpay/verify] validation:', {
+    orderId: txnDoc.id,
+    type: txnDoc.data?.type || 'order',
+    status: payloadSummary.status,
+    amount: payloadSummary.amount,
+    expectedAmount,
+    orderIdSource: payloadSummary.orderIdSource,
+    hasStoredTxnId: Boolean(storedTxnId),
+    metadataType: payloadSummary.metadataType,
+    metadataFields: payloadSummary.metadataFields,
+    ok: validation.ok,
+    reason: validation.ok ? 'OK' : validation.reason,
+    usedOrderIdFallback: Boolean(validation.usedOrderIdFallback),
+  });
+
+  if (validation.ok && validation.usedOrderIdFallback) {
+    console.warn('[emonpay/verify] WARNING: order reference absent from EmonPay verify response; matched via status=COMPLETED, amount, and stored create-time transaction_id.', {
+      orderId: txnDoc.id,
+      type: txnDoc.data?.type || 'order',
+      amount: validation.paidAmount,
+    });
+  }
 
   if (!validation.ok) {
     const gwStatus = extractVerifyFields(verifyCall.raw).status;

@@ -6,6 +6,7 @@ import {
   allocateDiscountAcrossLines,
   buildEmonPayCreatePayload,
   computeServerCouponDiscount,
+  extractCreateTransactionId,
   generateDocId,
   generateOrderNumber,
   jsonResponse,
@@ -66,11 +67,12 @@ export async function onRequestPost(context) {
       );
     }
 
-    // Checkout and wallet deposit have separate switches
-    if (body.type === 'deposit' && gatewayConfig?.emonpay?.enabled !== true) {
+    // Checkout and wallet deposit have separate switches (accept boolean true or string 'true')
+    const isFlagEnabled = (raw) => raw === true || raw === 'true';
+    if (body.type === 'deposit' && !isFlagEnabled(gatewayConfig?.emonpay?.enabled)) {
       return jsonResponse({ error: 'EmonPay wallet deposit is currently disabled.' }, 403);
     }
-    if (body.type !== 'deposit' && gatewayConfig?.emonpayEnabled !== true) {
+    if (body.type !== 'deposit' && !isFlagEnabled(gatewayConfig?.emonpayEnabled)) {
       return jsonResponse(
         { error: 'EmonPay automated checkout is currently disabled by administrator.' },
         403
@@ -299,6 +301,16 @@ export async function onRequestPost(context) {
     const paymentUrl = String(
       mpBody?.payment_url || mpBody?.data?.payment_url || ''
     ).trim();
+    const createTxnId = extractCreateTransactionId(mpBody);
+
+    console.log('[emonpay/create] fields:', Object.keys(mpBody?.data || mpBody || {}).join(','), {
+      type: 'order',
+      orderId: primaryOrderId,
+      httpStatus: mpRes.status,
+      amount: totalPayableBdt,
+      metadataSent: Boolean(emonPayload.metadata?.order_id),
+      hasTxnId: Boolean(createTxnId),
+    });
 
     if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
       await markEmonPayFailed({
@@ -315,6 +327,24 @@ export async function onRequestPost(context) {
         },
         502
       );
+    }
+
+    if (createTxnId) {
+      try {
+        await fb.fsCommit([
+          fb.makePatchWrite(
+            'paymentTransactions',
+            primaryOrderId,
+            { txnId: createTxnId, gatewayTxnId: createTxnId },
+            ['updatedAt']
+          ),
+        ]);
+      } catch (saveErr) {
+        console.warn('[emonpay/create] failed to persist create-time txnId:', {
+          orderId: primaryOrderId,
+          error: saveErr instanceof Error ? saveErr.message : String(saveErr),
+        });
+      }
     }
 
     return jsonResponse({
@@ -371,27 +401,55 @@ async function createDeposit({
     ),
   ]);
 
+  const createPayload = buildEmonPayCreatePayload({
+    cusName,
+    cusEmail,
+    amount: check.amount,
+    orderId: depositId,
+    origin: new URL(request.url).origin,
+    type: 'deposit',
+  });
+
   const mpRes = await fetch(`${EMONPAY_BASE_URL}/api/payment/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'API-KEY': apiKey },
-    body: JSON.stringify(
-      buildEmonPayCreatePayload({
-        cusName,
-        cusEmail,
-        amount: check.amount,
-        orderId: depositId,
-        origin: new URL(request.url).origin,
-        type: 'deposit',
-      })
-    ),
+    body: JSON.stringify(createPayload),
   });
   const mpBody = await mpRes.json().catch(() => ({}));
   const paymentUrl = String(mpBody?.payment_url || mpBody?.data?.payment_url || '').trim();
+  const createTxnId = extractCreateTransactionId(mpBody);
+
+  console.log('[emonpay/create] fields:', Object.keys(mpBody?.data || mpBody || {}).join(','), {
+    type: 'deposit',
+    orderId: depositId,
+    httpStatus: mpRes.status,
+    amount: check.amount,
+    metadataSent: Boolean(createPayload.metadata?.order_id),
+    hasTxnId: Boolean(createTxnId),
+  });
 
   if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
     const reason = mpBody?.message || mpBody?.error || 'Unable to start EmonPay checkout.';
     await markEmonPayFailed({ fb, txnDocId: depositId, reason });
     return jsonResponse({ error: reason }, 502);
+  }
+
+  if (createTxnId) {
+    try {
+      await fb.fsCommit([
+        fb.makePatchWrite(
+          'paymentTransactions',
+          depositId,
+          { txnId: createTxnId, gatewayTxnId: createTxnId },
+          ['updatedAt']
+        ),
+      ]);
+    } catch (saveErr) {
+      console.warn('[emonpay/create] failed to persist deposit create-time txnId:', {
+        orderId: depositId,
+        error: saveErr instanceof Error ? saveErr.message : String(saveErr),
+      });
+    }
   }
 
   return jsonResponse({

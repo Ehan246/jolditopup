@@ -2,6 +2,7 @@ import {
   EMONPAY_BASE_URL,
   extractVerifyFields,
   sanitizeText,
+  summarizeVerifyPayload,
 } from './emonpayLogic.js';
 
 function toSafeWebhookKey(transactionId) {
@@ -55,7 +56,19 @@ export async function verifyWithEmonPayApi({ apiKey, transactionId }) {
     }
   }
 
-  console.log('[emonpay/verify] fields:', Object.keys(raw?.data || raw || {}).join(','));
+  const summary = summarizeVerifyPayload(raw);
+  console.log('[emonpay/verify] fields:', summary.dataFields !== '(none)' ? summary.dataFields : summary.topLevelFields, {
+    httpStatus: res.status,
+    topLevelFields: summary.topLevelFields,
+    dataFields: summary.dataFields,
+    metadataType: summary.metadataType,
+    metadataFields: summary.metadataFields,
+    status: summary.status,
+    amount: summary.amount,
+    hasOrderId: summary.hasOrderId,
+    orderIdSource: summary.orderIdSource,
+    hasTransactionId: summary.hasTransactionId,
+  });
   return {
     ok: res.ok,
     statusCode: res.status,
@@ -472,7 +485,16 @@ function fail(message, statusCode) {
 
 // Credits the wallet exactly once: balance, ledger, deposit record and flag commit atomically.
 async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effectiveTxnId, source }) {
-  if (verifyResult.status !== 'COMPLETED' || verifyResult.parsed?.orderId !== txnDocId) {
+  const verifiedOrderId = sanitizeText(verifyResult.parsed?.orderId, 128);
+  const usingFallback = !verifiedOrderId && verifyResult.usedOrderIdFallback === true;
+
+  if (verifyResult.status !== 'COMPLETED') {
+    throw fail('EmonPay did not confirm a completed payment for this deposit reference.', 400);
+  }
+  if (verifiedOrderId && verifiedOrderId !== txnDocId) {
+    throw fail('EmonPay did not confirm a completed payment for this deposit reference.', 400);
+  }
+  if (!verifiedOrderId && !usingFallback) {
     throw fail('EmonPay did not confirm a completed payment for this deposit reference.', 400);
   }
 
@@ -502,6 +524,18 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
       }
       if (!(data.amount > 0) || Math.abs(verifyResult.paidAmount - data.amount) > 0.01) {
         throw fail(`Paid amount (৳${verifyResult.paidAmount}) does not match deposit (৳${data.amount}).`, 400);
+      }
+
+      if (usingFallback) {
+        const storedTxnId = sanitizeText(data.txnId, 120);
+        if (!storedTxnId || storedTxnId !== effectiveTxnId) {
+          throw fail('Deposit transaction ID does not match the transaction created for this deposit.', 400);
+        }
+        console.warn('[emonpay/deposit] Crediting wallet via missing-order-id fallback (status=COMPLETED, amount+storedTxnId matched):', {
+          depositId: txnDocId,
+          amount: data.amount,
+          source,
+        });
       }
 
       const user = await fb.fsGetDoc('users', data.userId, txId);

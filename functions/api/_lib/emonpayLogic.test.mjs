@@ -5,10 +5,12 @@ import {
   buildEmonPayCreatePayload,
   computeServerCouponDiscount,
   DEFAULT_CATALOG_PRICES,
+  extractCreateTransactionId,
   extractVerifyFields,
   extractWebhookOrderId,
   extractWebhookTransactionId,
   resolveServerPackageCatalog,
+  summarizeVerifyPayload,
   validateAndPriceCartItems,
   validateEmonPayVerifyResult,
 } from './emonpayLogic.js';
@@ -163,4 +165,126 @@ test('extractWebhookTransactionId, extractWebhookOrderId, and extractVerifyField
   assert.equal(fields.transactionId, 'TX-9');
   assert.equal(fields.amount, 150);
   assert.equal(fields.orderId, 'ord_xyz');
+});
+
+test('extractVerifyFields parses JSON-stringified metadata and alternate order reference field names', () => {
+  const jsonMeta = extractVerifyFields({
+    data: {
+      status: 'COMPLETED',
+      transaction_id: 'IKMLQA475072',
+      amount: 200,
+      metadata: JSON.stringify({ order_id: 'dep_json_1' }),
+    },
+  });
+  assert.equal(jsonMeta.orderId, 'dep_json_1');
+  assert.equal(jsonMeta.orderIdSource, 'metadata.order_id');
+  assert.equal(jsonMeta.metadataType, 'json-string');
+
+  for (const [payload, expectedSource] of [
+    [{ status: 'COMPLETED', transaction_id: 'TX1', amount: 100, orderId: 'dep_a' }, 'orderId'],
+    [{ status: 'COMPLETED', transaction_id: 'TX1', amount: 100, cus_order_id: 'dep_a' }, 'cus_order_id'],
+    [{ status: 'COMPLETED', transaction_id: 'TX1', amount: 100, data: { ref: 'dep_a' } }, 'data.ref'],
+    [{ status: 'COMPLETED', transaction_id: 'TX1', amount: 100, data: { invoice_id: 'dep_a' } }, 'data.invoice_id'],
+  ]) {
+    const parsed = extractVerifyFields(payload);
+    assert.equal(parsed.orderId, 'dep_a');
+    assert.equal(parsed.orderIdSource, expectedSource);
+  }
+
+  // invoice_id matching transaction_id is ignored as an order ref so safe fallback can run
+  const sameInvoiceAndTxn = extractVerifyFields({
+    data: { status: 'COMPLETED', transaction_id: 'INV-99', invoice_id: 'INV-99', amount: 100 },
+  });
+  assert.equal(sameInvoiceAndTxn.orderId, '');
+  assert.equal(sameInvoiceAndTxn.orderIdSource, '');
+});
+
+test('validateEmonPayVerifyResult safely falls back only when order ref is omitted and stored create-time txnId + amount + status all match', () => {
+  const noOrderPayload = {
+    data: {
+      status: 'COMPLETED',
+      transaction_id: 'IKMLQA475072',
+      amount: 500,
+    },
+  };
+
+  // Fallback disabled -> rejects
+  const strict = validateEmonPayVerifyResult(noOrderPayload, {
+    expectedAmount: 500,
+    expectedOrderId: 'dep_1798475071667_ge2szfg',
+  });
+  assert.equal(strict.ok, false);
+  assert.equal(strict.reason, 'ORDER_ID_MISMATCH');
+
+  // Fallback enabled with matching stored txnId -> succeeds with flag
+  const okFallback = validateEmonPayVerifyResult(noOrderPayload, {
+    expectedAmount: 500,
+    expectedOrderId: 'dep_1798475071667_ge2szfg',
+    expectedTransactionId: 'IKMLQA475072',
+    allowMissingOrderIdFallback: true,
+  });
+  assert.equal(okFallback.ok, true);
+  assert.equal(okFallback.usedOrderIdFallback, true);
+  assert.equal(okFallback.orderId, 'dep_1798475071667_ge2szfg');
+
+  // Fallback enabled without stored txnId -> rejects
+  const noStored = validateEmonPayVerifyResult(noOrderPayload, {
+    expectedAmount: 500,
+    expectedOrderId: 'dep_1798475071667_ge2szfg',
+    expectedTransactionId: '',
+    allowMissingOrderIdFallback: true,
+  });
+  assert.equal(noStored.ok, false);
+  assert.equal(noStored.reason, 'MISSING_ORDER_ID_NO_STORED_TXN');
+
+  // Fallback enabled with mismatched stored txnId -> rejects
+  const wrongTxn = validateEmonPayVerifyResult(noOrderPayload, {
+    expectedAmount: 500,
+    expectedOrderId: 'dep_1798475071667_ge2szfg',
+    expectedTransactionId: 'OTHER_TXN',
+    allowMissingOrderIdFallback: true,
+  });
+  assert.equal(wrongTxn.ok, false);
+  assert.equal(wrongTxn.reason, 'TRANSACTION_ID_MISMATCH');
+
+  // Explicit mismatched order_id ALWAYS rejects even with fallback enabled and matching txnId
+  const explicitMismatch = validateEmonPayVerifyResult(
+    {
+      data: {
+        status: 'COMPLETED',
+        transaction_id: 'IKMLQA475072',
+        amount: 500,
+        metadata: { order_id: 'dep_someone_else' },
+      },
+    },
+    {
+      expectedAmount: 500,
+      expectedOrderId: 'dep_1798475071667_ge2szfg',
+      expectedTransactionId: 'IKMLQA475072',
+      allowMissingOrderIdFallback: true,
+    }
+  );
+  assert.equal(explicitMismatch.ok, false);
+  assert.equal(explicitMismatch.reason, 'ORDER_ID_MISMATCH');
+});
+
+test('extractCreateTransactionId and summarizeVerifyPayload expose safe metadata without PII', () => {
+  assert.equal(extractCreateTransactionId({ data: { payment_id: 'PAY-123' } }), 'PAY-123');
+  assert.equal(extractCreateTransactionId({ transaction_id: 'TX-456' }), 'TX-456');
+
+  const summary = summarizeVerifyPayload({
+    data: {
+      status: 'COMPLETED',
+      amount: 250,
+      transaction_id: 'TX-1',
+      cus_email: 'secret@example.com',
+      metadata: { order_id: 'dep_1' },
+    },
+  });
+  assert.equal(summary.status, 'COMPLETED');
+  assert.equal(summary.amount, 250);
+  assert.equal(summary.hasOrderId, true);
+  assert.equal(summary.orderIdSource, 'metadata.order_id');
+  assert.equal(summary.metadataFields, 'order_id');
+  assert.equal(JSON.stringify(summary).includes('secret@example.com'), false);
 });

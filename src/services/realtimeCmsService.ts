@@ -683,9 +683,39 @@ export async function savePaymentGatewaysRtdb(
       gatewayNotice: (config.gatewayNotice || '').trim().slice(0, 240),
       updatedAtMs: Date.now(),
     };
-    await set(gatewaysRef, payload);
+    // update() so the sibling `moynapay` (wallet deposit) node is not erased
+    await update(gatewaysRef, payload);
   } catch (error) {
     throw mapRtdbError(error, 'settings/automatedGateways');
+  }
+}
+
+const MOYNAPAY_DEPOSIT_PATH = 'settings/automatedGateways/moynapay';
+
+export function subscribeMoynaPayDeposit(
+  onUpdate: (enabled: boolean) => void,
+  onError?: () => void
+): () => void {
+  return onValue(
+    ref(rtdb, MOYNAPAY_DEPOSIT_PATH),
+    (snapshot) => {
+      const data = snapshot.val() as { enabled?: unknown } | null;
+      console.log('automatedGateways:', { moynapay: data });
+      onUpdate(data?.enabled === true);
+    },
+    (error) => {
+      console.warn('MoynaPay deposit setting unavailable:', error.message);
+      onUpdate(false);
+      onError?.();
+    }
+  );
+}
+
+export async function saveMoynaPayDepositEnabled(enabled: boolean): Promise<void> {
+  try {
+    await update(ref(rtdb, MOYNAPAY_DEPOSIT_PATH), { enabled, updatedAtMs: Date.now() });
+  } catch (error) {
+    throw mapRtdbError(error, MOYNAPAY_DEPOSIT_PATH);
   }
 }
 

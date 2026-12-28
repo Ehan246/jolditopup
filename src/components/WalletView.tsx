@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { subscribeDepositMethods } from '../services/realtimeCmsService';
+import { subscribeDepositMethods, subscribeMoynaPayDeposit } from '../services/realtimeCmsService';
 import { submitWalletDeposit } from '../services/storeService';
 import type {
   DepositMethodConfig,
@@ -27,7 +27,6 @@ import type {
   RefundRequest,
 } from '../types/store';
 import { formatCheckoutInstructions } from '../utils/adminLogic';
-import type { AutomatedGatewaySettings } from '../types/store';
 import { buildWalletTransactions } from '../utils/dashboardLogic';
 import { formatBdt, validateDepositInput } from '../utils/orderLogic';
 import {
@@ -43,7 +42,6 @@ interface WalletViewProps {
   walletBalance: number;
   depositMethods?: DepositMethodConfig[];
   depositMethodsLoading?: boolean;
-  automatedGateways?: AutomatedGatewaySettings;
   mfsChannels?: MfsChannel[];
   generalSettings?: GeneralSettings;
   isBanned?: boolean;
@@ -93,7 +91,6 @@ export function WalletView({
   walletBalance,
   depositMethods,
   depositMethodsLoading,
-  automatedGateways,
   mfsChannels,
   generalSettings,
   isBanned = false,
@@ -167,7 +164,8 @@ export function WalletView({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [txFilter, setTxFilter] = useState<'all' | 'credit' | 'debit'>('all');
 
-  const moynapayActive = automatedGateways?.moynapayEnabled !== false;
+  const [moynapayActive, setMoynapayActive] = useState<boolean>(false);
+  useEffect(() => subscribeMoynaPayDeposit(setMoynapayActive), []);
   const isMoynaPay = moynapayActive && selectedMethodId === 'moynapay';
 
   useEffect(() => {

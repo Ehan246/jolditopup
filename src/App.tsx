@@ -1626,7 +1626,6 @@ export default function App() {
             paymentMethods={paymentMethods}
             depositMethods={depositMethods}
             depositMethodsLoading={depositMethodsLoading}
-            automatedGateways={siteSettings.paymentGateways}
             orders={orders}
             ordersLoading={ordersLoading}
             deposits={deposits}

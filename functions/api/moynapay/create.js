@@ -66,7 +66,11 @@ export async function onRequestPost(context) {
       );
     }
 
-    if (gatewayConfig && gatewayConfig.moynapayEnabled === false) {
+    // Checkout and wallet deposit have separate switches
+    if (body.type === 'deposit' && gatewayConfig?.moynapay?.enabled !== true) {
+      return jsonResponse({ error: 'MoynaPay wallet deposit is currently disabled.' }, 403);
+    }
+    if (body.type !== 'deposit' && gatewayConfig?.moynapayEnabled === false) {
       return jsonResponse(
         { error: 'MoynaPay automated checkout is currently disabled by administrator.' },
         403

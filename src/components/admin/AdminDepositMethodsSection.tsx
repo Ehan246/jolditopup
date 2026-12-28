@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { uploadToCloudinary } from '../../services/cloudinaryService';
 import type { DepositMethodConfig } from '../../types/store';
+import { MoynaPayDepositRow } from './MoynaPayDepositRow';
 import { validateDepositMethodInput } from '../../utils/paymentGatewayUtils';
 
 interface AdminDepositMethodsSectionProps {
@@ -241,6 +242,7 @@ export function AdminDepositMethodsSection({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800 text-sm text-slate-300">
+              <MoynaPayDepositRow />
               {methods.map((method, idx) => (
                 <tr key={method.id} className="hover:bg-slate-800/50 transition-colors">
                   <td className="py-4 px-6">

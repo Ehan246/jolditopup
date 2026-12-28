@@ -751,7 +751,7 @@ export function AdminPaymentGatewaySection({
                   MoynaPay Automatic Gateway
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Instant bKash, Nagad, Rocket &amp; Cards. This switch controls both checkout and wallet Add Money.
+                  Instant bKash, Nagad, Rocket &amp; Cards. This switch controls checkout; wallet deposit has its own under Wallet Deposit Methods.
                 </p>
               </div>
             </div>

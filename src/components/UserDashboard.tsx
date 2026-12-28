@@ -7,7 +7,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { AutomatedGatewaySettings,
+import type {
   DepositMethodConfig,
   DepositRecord,
   GeneralSettings,
@@ -37,7 +37,6 @@ interface UserDashboardProps {
   paymentMethods?: PaymentMethodConfig[];
   depositMethods?: DepositMethodConfig[];
   depositMethodsLoading?: boolean;
-  automatedGateways?: AutomatedGatewaySettings;
   orders: OrderRecord[];
   ordersLoading: boolean;
   deposits: DepositRecord[];
@@ -64,7 +63,6 @@ export function UserDashboard({
   paymentMethods,
   depositMethods,
   depositMethodsLoading,
-  automatedGateways,
   orders,
   ordersLoading,
   deposits,
@@ -343,7 +341,6 @@ export function UserDashboard({
               walletBalance={profile.walletBalance}
               depositMethods={depositMethods}
               depositMethodsLoading={depositMethodsLoading}
-              automatedGateways={automatedGateways}
               mfsChannels={mfsChannels}
               generalSettings={generalSettings}
               isBanned={Boolean(profile.isBanned)}

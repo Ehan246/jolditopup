@@ -309,20 +309,6 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
-  html[data-glass="on"] .glass-navbar-dark {
-    background-color: color-mix(in srgb, var(--navbar-bg-dark) 78%, transparent);
-    background-image: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--primary-color) 12%, transparent),
-      rgba(255, 255, 255, 0.03) 50%,
-      color-mix(in srgb, var(--primary-color) 8%, transparent)
-    );
-    border-bottom-color: var(--glass-border-dark);
-    box-shadow: 0 8px 32px rgba(2, 6, 23, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.12);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  }
-
   html[data-glass="on"] .glass-modal {
     background-color: color-mix(in srgb, rgba(255, 255, 255, 0.78) 80%, var(--glass-bg-light));
     background-image: linear-gradient(
@@ -406,9 +392,89 @@
   }
 }
 
+/* Unlayered so it reliably overrides Tailwind v4 @layer utilities when Glass Effect is ON.
+   When Glass Effect is OFF (html[data-glass="off"]), the navbar stays strictly solid. */
+html[data-glass="on"] .glass-navbar-dark {
+  background-color: rgba(15, 12, 30, 0.72);
+  background-color: color-mix(in srgb, var(--navbar-bg-dark) 72%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--primary-color) 10%, transparent),
+    rgba(255, 255, 255, 0.03) 50%,
+    color-mix(in srgb, var(--primary-color) 6%, transparent)
+  );
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px rgba(2, 6, 23, 0.38), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-glass="on"] .glass-navbar-dark {
+    background-color: var(--navbar-bg-dark);
+    background-image: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+@property --banner-border-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes hero-banner-border-rotate {
+  to {
+    --banner-border-angle: 360deg;
+  }
+}
+
+.hero-banner-glow-frame {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: 1rem;
+  /* Static gradient fallback for browsers without @property / conic-gradient support */
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary-color) 72%, transparent),
+    color-mix(in srgb, var(--primary-accent-light) 58%, transparent),
+    color-mix(in srgb, var(--primary-color) 20%, transparent),
+    color-mix(in srgb, var(--primary-accent-light) 62%, transparent)
+  );
+  box-shadow:
+    0 0 22px -6px color-mix(in srgb, var(--primary-color) 42%, transparent),
+    0 0 40px -18px color-mix(in srgb, var(--primary-accent-light) 30%, transparent);
+  contain: layout style;
+}
+
+@supports (background: conic-gradient(from 0deg, red, blue)) {
+  .hero-banner-glow-frame {
+    background: conic-gradient(
+      from var(--banner-border-angle, 0deg),
+      color-mix(in srgb, var(--primary-color) 16%, transparent) 0deg,
+      color-mix(in srgb, var(--primary-color) 68%, transparent) 55deg,
+      var(--primary-accent-light, #b694ec) 90deg,
+      color-mix(in srgb, var(--primary-accent-light) 40%, #38bdf8) 120deg,
+      color-mix(in srgb, var(--primary-color) 14%, transparent) 180deg,
+      color-mix(in srgb, var(--primary-color) 55%, transparent) 245deg,
+      var(--primary-accent-light, #b694ec) 280deg,
+      color-mix(in srgb, var(--primary-color) 16%, transparent) 360deg
+    );
+    animation: hero-banner-border-rotate 8s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-banner-glow-frame {
+    animation: none;
+  }
+}
+
 .hero-swiper .swiper-pagination {
-  bottom: 14px !important;
-  left: 24px !important;
+  bottom: 8px !important;
+  left: 16px !important;
   width: auto !important;
   display: flex;
   align-items: center;
@@ -417,6 +483,7 @@
 
 @media (min-width: 640px) {
   .hero-swiper .swiper-pagination {
+    bottom: 14px !important;
     left: 40px !important;
   }
 }

@@ -242,7 +242,7 @@ export function Navbar({
     'JoldiTopUp User';
 
   return (
-    <header className="sticky top-0 z-40 bg-[var(--navbar-bg-dark)] backdrop-blur border-b border-[var(--card-border-dark)] glass-navbar-dark shadow-lg shadow-slate-950/30">
+    <header className="sticky top-0 z-50 bg-[var(--navbar-bg-dark)] border-b border-[var(--card-border-dark)] glass-navbar-dark shadow-lg shadow-slate-950/30">
       <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4 md:gap-8">
         {/* Zone 1: Site logo/favicon icon + Site Name */}
         <a

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, ImageOff } from 'lucide-react';
 import { A11y, Autoplay, Navigation, Pagination } from 'swiper/modules';
+import type { Swiper as SwiperInstance } from 'swiper';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import type { GeneralSettings, HeroSlide } from '../types/store';
 import { SkeletonBanner } from './Skeletons';
@@ -23,6 +24,7 @@ export function HeroCarousel({
   onSelectProduct,
 }: HeroCarouselProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const swiperRef = useRef<SwiperInstance | null>(null);
 
   if (loading) {
     return <SkeletonBanner />;
@@ -37,26 +39,28 @@ export function HeroCarousel({
     const emptyCta = general?.heroCtaLabel?.trim() || 'Order Top-Up';
 
     return (
-      <section
-        aria-label="Storefront welcome"
-        className="rounded-2xl bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark px-6 sm:px-10 py-10 text-white"
-      >
-        <p className="text-xs font-medium text-[var(--primary-accent-light)]">২৪/৭ অর্ডার · bKash / Nagad / Rocket / Upay</p>
-        <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
-          {emptyTitle}
-        </h1>
-        <p className="mt-2 text-sm text-slate-300 max-w-xl">{emptySubtitle}</p>
-        <div className="mt-5">
-          <button
-            type="button"
-            onClick={() => onSelectProduct('ff-diamond-bd')}
-            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-[var(--primary-on)] text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>{emptyCta}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      </section>
+      <div className="hero-banner-glow-frame">
+        <section
+          aria-label="Storefront welcome"
+          className="rounded-[14px] bg-[var(--card-bg-dark)] border border-transparent glass-card-dark px-6 sm:px-10 py-10 text-white"
+        >
+          <p className="text-xs font-medium text-[var(--primary-accent-light)]">২৪/৭ অর্ডার · bKash / Nagad / Rocket / Upay</p>
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+            {emptyTitle}
+          </h1>
+          <p className="mt-2 text-sm text-slate-300 max-w-xl">{emptySubtitle}</p>
+          <div className="mt-5">
+            <button
+              type="button"
+              onClick={() => onSelectProduct('ff-diamond-bd')}
+              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-[var(--primary-on)] text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>{emptyCta}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      </div>
     );
   }
 
@@ -92,6 +96,10 @@ export function HeroCarousel({
     const isExternal = isExternalHttpUrl(resolvedLink);
 
     const hasSlideImage = Boolean(slide.imageUrl && slide.imageUrl.trim());
+    const mediaImageClass = hasOverlayText
+      ? 'w-full h-full object-contain sm:object-cover object-center block'
+      : 'w-full h-auto max-h-[280px] object-contain object-center sm:h-full sm:max-h-none sm:object-cover block';
+
     const mediaLayer = (
       <>
         {hasSlideImage && !imgFailed ? (
@@ -99,25 +107,26 @@ export function HeroCarousel({
             src={slide.imageUrl}
             alt={effectiveTitle || 'Promotional banner'}
             referrerPolicy="no-referrer"
+            onLoad={() => swiperRef.current?.updateAutoHeight()}
             onError={() =>
               setFailedImages((prev) => ({
                 ...prev,
                 [imgKey]: true,
               }))
             }
-            className="w-full h-full object-cover block"
+            className={mediaImageClass}
           />
         ) : hasSlideImage && imgFailed ? (
           <div
             aria-hidden="true"
-            className="w-full h-full bg-gradient-to-br from-slate-900 via-[var(--primary-dark)] to-slate-900 flex items-center justify-center"
+            className="w-full aspect-video sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-900 via-[var(--primary-dark)] to-slate-900 flex items-center justify-center"
           >
             <ImageOff className="w-10 h-10 text-slate-600" />
           </div>
         ) : (
           <div
             aria-hidden="true"
-            className="w-full h-full bg-gradient-to-br from-slate-950 via-[var(--primary-dark)] to-slate-900"
+            className="w-full aspect-video sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-950 via-[var(--primary-dark)] to-slate-900"
           />
         )}
 
@@ -131,7 +140,13 @@ export function HeroCarousel({
     );
 
     return (
-      <div className="relative h-[250px] sm:h-[310px] lg:h-[360px] w-full flex items-center overflow-hidden bg-slate-900">
+      <div
+        className={
+          hasOverlayText
+            ? 'relative min-h-[190px] sm:min-h-0 sm:h-[310px] lg:h-[360px] w-full flex items-center overflow-hidden bg-slate-900'
+            : 'relative w-full aspect-[16/9] sm:aspect-auto sm:h-[310px] lg:h-[360px] flex items-center justify-center overflow-hidden bg-slate-900'
+        }
+      >
         {!hasOverlayText && resolvedLink ? (
           isExternal ? (
             <a
@@ -139,7 +154,7 @@ export function HeroCarousel({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open promotional banner link"
-              className="absolute inset-0 block w-full h-full"
+              className="flex w-full h-full items-center justify-center"
             >
               {mediaLayer}
             </a>
@@ -148,11 +163,13 @@ export function HeroCarousel({
               type="button"
               onClick={() => handleInternalRedirect(resolvedLink)}
               aria-label="Open promotional banner destination"
-              className="absolute inset-0 block w-full h-full cursor-pointer text-left"
+              className="flex w-full h-full items-center justify-center cursor-pointer text-left"
             >
               {mediaLayer}
             </button>
           )
+        ) : !hasOverlayText ? (
+          <div className="flex w-full h-full items-center justify-center">{mediaLayer}</div>
         ) : (
           <div className="absolute inset-0 w-full h-full">{mediaLayer}</div>
         )}
@@ -211,14 +228,20 @@ export function HeroCarousel({
   const swiperKey = slides.map((s) => `${s.id}:${s.imageUrl}`).join('|');
 
   return (
-    <section
-      aria-label="Featured promotions"
-      className="relative rounded-2xl overflow-hidden bg-[var(--card-bg-dark)] border border-[var(--card-border)] shadow-sm"
-    >
+    <div className="hero-banner-glow-frame">
+      <section
+        aria-label="Featured promotions"
+        className="relative w-full max-w-full rounded-[14px] overflow-hidden bg-[var(--card-bg-dark)]"
+      >
       <Swiper
         key={swiperKey}
+        onSwiper={(swiper) => {
+          swiperRef.current = swiper;
+        }}
         modules={[Autoplay, Navigation, Pagination, A11y]}
         slidesPerView={1}
+        spaceBetween={0}
+        autoHeight={true}
         loop={slides.length > 1}
         autoplay={
           slides.length > 1
@@ -234,7 +257,7 @@ export function HeroCarousel({
             : false
         }
         pagination={slides.length > 1 ? { clickable: true } : false}
-        className="hero-swiper w-full"
+        className="hero-swiper w-full max-w-full overflow-hidden"
       >
         {slides.map((slide, idx) => (
           <SwiperSlide key={slide.id}>{renderSlideContent(slide, idx)}</SwiperSlide>
@@ -260,6 +283,7 @@ export function HeroCarousel({
           </button>
         </>
       )}
-    </section>
+      </section>
+    </div>
   );
 }

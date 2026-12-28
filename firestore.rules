@@ -124,7 +124,7 @@ service cloud.firestore {
 
     function isValidDeposit(data, requireOwnerUid) {
       return data.keys().hasAll(['depositNumber', 'userId', 'method', 'amountBdt', 'senderNumber', 'trxId', 'status', 'createdAt'])
-        && data.keys().hasOnly(['depositNumber', 'userId', 'userEmail', 'userName', 'method', 'amountBdt', 'senderNumber', 'trxId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['depositNumber', 'userId', 'userEmail', 'userName', 'method', 'amountBdt', 'senderNumber', 'trxId', 'status', 'createdAt', 'updatedAt', 'paidAt'])
         && data.depositNumber is string && data.depositNumber.size() >= 5 && data.depositNumber.size() <= 32 && data.depositNumber.matches('^[A-Z0-9\\-]+$')
         && data.userId is string && isValidId(data.userId)
         && (!requireOwnerUid || data.userId == request.auth.uid)
@@ -460,6 +460,7 @@ service cloud.firestore {
         && isValidDeposit(incoming(), true)
         && isNotBanned()
         && incoming().status == 'Pending'
+        && incoming().method != 'moynapay'
         && incoming().createdAt == request.time;
 
       allow update: if isAdmin()

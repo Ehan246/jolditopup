@@ -213,6 +213,12 @@ export async function finalizeMoynaPayTransaction({
     throw err;
   }
 
+  // The type comes from our own server-written record, never from the client or gateway.
+  const record = await fb.fsGetDoc('paymentTransactions', txnDocId);
+  if (record.data?.type === 'deposit') {
+    return finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effectiveTxnId, source });
+  }
+
   let orderIds = [txnDocId];
   let txnDataSnapshot = null;
 
@@ -455,6 +461,108 @@ export async function finalizeMoynaPayTransaction({
     orderIds,
     topupError: fulfillment.topupError,
   };
+}
+
+function fail(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+// Credits the wallet exactly once: balance, ledger, deposit record and flag commit atomically.
+async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effectiveTxnId, source }) {
+  if (verifyResult.status !== 'COMPLETED' || verifyResult.parsed?.orderId !== txnDocId) {
+    throw fail('MoynaPay did not confirm a completed payment for this deposit reference.', 400);
+  }
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const txId = await fb.fsBeginTransaction();
+    try {
+      const [ledger, txn] = await Promise.all([
+        fb.fsGetDoc('paymentWebhooks', webhookKey, txId),
+        fb.fsGetDoc('paymentTransactions', txnDocId, txId),
+      ]);
+      const data = txn.data || {};
+      const done = {
+        type: 'deposit',
+        orderId: txnDocId,
+        orderIds: [],
+        transactionId: effectiveTxnId,
+        paidAmount: Number(data.amount),
+        orderStatus: 'Completed',
+      };
+
+      if (ledger.exists && ledger.data?.orderId !== txnDocId) {
+        throw fail('This MoynaPay transaction ID has already been used.', 409);
+      }
+      if (ledger.exists || data.processed === true) {
+        await fb.fsRollback(txId);
+        return { ...done, alreadyProcessed: true };
+      }
+      if (!(data.amount > 0) || Math.abs(verifyResult.paidAmount - data.amount) > 0.01) {
+        throw fail(`Paid amount (৳${verifyResult.paidAmount}) does not match deposit (৳${data.amount}).`, 400);
+      }
+
+      const user = await fb.fsGetDoc('users', data.userId, txId);
+      if (!user.exists) throw fail('Wallet account was not found.', 404);
+      const balance = Math.round((Number(user.data?.walletBalance ?? 0) + data.amount) * 100) / 100;
+
+      await fb.fsCommit(
+        [
+          fb.makeSetWrite(
+            'paymentWebhooks',
+            webhookKey,
+            {
+              webhookKey, orderId: txnDocId, txnId: effectiveTxnId,
+              amount: data.amount, status: 'COMPLETED', source,
+            },
+            ['processedAt'],
+            { exists: false }
+          ),
+          fb.makePatchWrite('users', data.userId, { walletBalance: balance }, ['updatedAt'], {
+            exists: true,
+          }),
+          fb.makeSetWrite(
+            'deposits',
+            txnDocId,
+            {
+              depositNumber: data.orderNumber,
+              userId: data.userId,
+              userEmail: data.customerEmail,
+              userName: data.customerName,
+              method: 'moynapay',
+              amountBdt: data.amount,
+              senderNumber: 'MoynaPay',
+              trxId: effectiveTxnId.slice(0, 40),
+              status: 'Completed',
+            },
+            ['createdAt', 'updatedAt', 'paidAt'],
+            { exists: false }
+          ),
+          fb.makePatchWrite(
+            'paymentTransactions',
+            txnDocId,
+            {
+              txnId: effectiveTxnId,
+              paidAmount: verifyResult.paidAmount,
+              status: 'Completed',
+              processed: true,
+              source,
+            },
+            ['paidAt', 'updatedAt']
+          ),
+        ],
+        txId
+      );
+      return { ...done, alreadyProcessed: false };
+    } catch (err) {
+      await fb.fsRollback(txId);
+      if (['ABORTED', 'ALREADY_EXISTS'].includes(err.code) && attempt < 2) continue;
+      if (err.code === 'ABORTED' && !err.statusCode) err.statusCode = 503;
+      throw err;
+    }
+  }
+  throw fail('Could not record the deposit. Please retry.', 503);
 }
 
 export async function markMoynaPayFailed({

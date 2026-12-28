@@ -60,7 +60,7 @@ export async function fetchAllOrdersAdmin(): Promise<OrderRecord[]> {
         id: d.id,
         orderNumber: String(data.orderNumber ?? ''),
         userId: String(data.userId ?? ''),
-        userEmail: data.userEmail ? String(data.userEmail) : undefined,
+        userEmail: String(data.userEmail ?? data.customerEmail ?? '') || undefined,
         customerName: String(data.customerName ?? ''),
         productId: String(data.productId ?? ''),
         productTitle: String(data.productTitle ?? ''),
@@ -72,7 +72,7 @@ export async function fetchAllOrdersAdmin(): Promise<OrderRecord[]> {
         paymentMethod: (data.paymentMethod as PaymentMethodId) ?? 'bkash',
         senderNumber: String(data.senderNumber ?? ''),
         trxId: String(data.trxId ?? ''),
-        paymentTxnId: data.paymentTxnId ? String(data.paymentTxnId) : undefined,
+        paymentTxnId: String(data.paymentTxnId ?? data.txnId ?? '') || undefined,
         paidAmount:
           typeof data.paidAmount === 'number' ? Number(data.paidAmount) : undefined,
         paidAtMs: data.paidAt ? tsToMillis(data.paidAt) : undefined,
@@ -110,6 +110,7 @@ export async function fetchPaymentTransactionsAdmin(): Promise<PaymentTransactio
       const data = d.data();
       return {
         id: d.id,
+        type: data.type === 'deposit' ? 'deposit' : 'order',
         orderId: String(data.orderId ?? d.id),
         orderIds: Array.isArray(data.orderIds)
           ? data.orderIds.map((x) => String(x))
@@ -120,7 +121,7 @@ export async function fetchPaymentTransactionsAdmin(): Promise<PaymentTransactio
         customerName: String(data.customerName ?? ''),
         gateway: String(data.gateway ?? 'moynapay'),
         paymentMethod: (data.paymentMethod as PaymentMethodId) ?? 'moynapay',
-        amountBdt: Number(data.amountBdt ?? 0),
+        amountBdt: Number(data.amountBdt ?? data.amount ?? 0),
         paidAmount:
           typeof data.paidAmount === 'number' ? Number(data.paidAmount) : undefined,
         currency: data.currency ? String(data.currency) : 'BDT',

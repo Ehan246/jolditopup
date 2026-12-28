@@ -751,7 +751,7 @@ export function AdminPaymentGatewaySection({
                   MoynaPay Automatic Gateway
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Instant bKash, Nagad, Rocket &amp; Cards verification via Cloudflare Pages Functions.
+                  Instant bKash, Nagad, Rocket &amp; Cards. This switch controls both checkout and wallet Add Money.
                 </p>
               </div>
             </div>

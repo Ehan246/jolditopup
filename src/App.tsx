@@ -1549,7 +1549,23 @@ export default function App() {
             user={user}
             authLoading={authLoading}
             paymentMethods={paymentMethods}
-            onPaymentVerified={() => {
+            onGoToWallet={() => navigateView('wallet')}
+            onPaymentVerified={(_orders, result) => {
+              if (result.type === 'deposit') {
+                if (user) {
+                  void ensureUserProfile(user)
+                    .then((profile) => {
+                      setUserProfile(profile);
+                      setWalletBalance(profile.walletBalance);
+                    })
+                    .catch(() => {});
+                  void fetchUserDeposits(user.uid)
+                    .then((next) => setDeposits(next))
+                    .catch(() => {});
+                }
+                showStoreToast('success', 'Payment verified! Your wallet has been credited.');
+                return;
+              }
               handleCartClear();
               if (user) {
                 void fetchUserOrders(user.uid)
@@ -1610,6 +1626,7 @@ export default function App() {
             paymentMethods={paymentMethods}
             depositMethods={depositMethods}
             depositMethodsLoading={depositMethodsLoading}
+            automatedGateways={siteSettings.paymentGateways}
             orders={orders}
             ordersLoading={ordersLoading}
             deposits={deposits}

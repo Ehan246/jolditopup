@@ -27,6 +27,7 @@ import type {
   RefundRequest,
 } from '../types/store';
 import { formatCheckoutInstructions } from '../utils/adminLogic';
+import type { AutomatedGatewaySettings } from '../types/store';
 import { buildWalletTransactions } from '../utils/dashboardLogic';
 import { formatBdt, validateDepositInput } from '../utils/orderLogic';
 import {
@@ -42,6 +43,7 @@ interface WalletViewProps {
   walletBalance: number;
   depositMethods?: DepositMethodConfig[];
   depositMethodsLoading?: boolean;
+  automatedGateways?: AutomatedGatewaySettings;
   mfsChannels?: MfsChannel[];
   generalSettings?: GeneralSettings;
   isBanned?: boolean;
@@ -91,6 +93,7 @@ export function WalletView({
   walletBalance,
   depositMethods,
   depositMethodsLoading,
+  automatedGateways,
   mfsChannels,
   generalSettings,
   isBanned = false,
@@ -145,7 +148,7 @@ export function WalletView({
     depositMethodsLoading !== undefined ? depositMethodsLoading : rtdbLoading;
 
   const activeMethods = useMemo(
-    () => getActiveSortedDepositMethods(resolvedMethods),
+    () => getActiveSortedDepositMethods(resolvedMethods).filter((m) => m.id !== 'moynapay'),
     [resolvedMethods]
   );
 
@@ -164,7 +167,11 @@ export function WalletView({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [txFilter, setTxFilter] = useState<'all' | 'credit' | 'debit'>('all');
 
+  const moynapayActive = automatedGateways?.moynapayEnabled !== false;
+  const isMoynaPay = moynapayActive && selectedMethodId === 'moynapay';
+
   useEffect(() => {
+    if (isMoynaPay) return;
     if (activeMethods.length === 0) {
       if (selectedMethodId !== '') {
         setSelectedMethodId('');
@@ -175,10 +182,11 @@ export function WalletView({
     if (!stillActive) {
       setSelectedMethodId(activeMethods[0].id);
     }
-  }, [activeMethods, selectedMethodId]);
+  }, [activeMethods, selectedMethodId, isMoynaPay]);
 
-  const activeMethod =
-    activeMethods.find((m) => m.id === selectedMethodId) ?? activeMethods[0] ?? null;
+  const activeMethod = isMoynaPay
+    ? null
+    : activeMethods.find((m) => m.id === selectedMethodId) ?? activeMethods[0] ?? null;
 
   const activeChannelType = activeMethod
     ? resolveDepositMethodChannelType(activeMethod)
@@ -242,6 +250,39 @@ export function WalletView({
         'Your account is suspended from submitting deposits. Contact Support.';
       setErrorMsg(msg);
       onToast?.('error', msg);
+      return;
+    }
+
+    if (isMoynaPay) {
+      const value = Number(amountStr);
+      if (!Number.isInteger(value) || value < methodMinBdt || value > methodMaxBdt) {
+        const msg = `Enter a whole amount between ${formatBdt(methodMinBdt)} and ${formatBdt(methodMaxBdt)}.`;
+        setErrorMsg(msg);
+        onToast?.('error', msg);
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const idToken = await user.getIdToken();
+        const response = await fetch('/api/moynapay/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+          body: JSON.stringify({ type: 'deposit', amount: value }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          payment_url?: string;
+          error?: string;
+        };
+        if (!response.ok || !data.payment_url) {
+          throw new Error(data.error || 'Unable to start MoynaPay payment.');
+        }
+        window.location.assign(data.payment_url);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to start MoynaPay payment.';
+        setErrorMsg(msg);
+        onToast?.('error', msg);
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -401,14 +442,14 @@ export function WalletView({
               </span>
               {!isLoadingMethods && (
                 <span className="text-[11px] font-mono-tabular text-slate-400">
-                  {activeMethods.length} active
+                  {activeMethods.length + (moynapayActive ? 1 : 0)} active
                 </span>
               )}
             </div>
 
             {isLoadingMethods ? (
               <SkeletonDepositMethodGrid count={6} />
-            ) : activeMethods.length === 0 ? (
+            ) : activeMethods.length === 0 && !moynapayActive ? (
               <div className="p-4 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] text-xs text-slate-400 flex items-center gap-2.5">
                 <Info className="w-4 h-4 text-[var(--primary-light)] shrink-0" aria-hidden="true" />
                 <span>
@@ -417,6 +458,25 @@ export function WalletView({
               </div>
             ) : (
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {moynapayActive && (
+                  <button
+                    type="button"
+                    aria-pressed={isMoynaPay}
+                    data-testid="deposit-method-card-moynapay"
+                    onClick={() => {
+                      setSelectedMethodId('moynapay');
+                      setErrorMsg(null);
+                    }}
+                    className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
+                      isMoynaPay
+                        ? 'theme-card-selected ring-2 ring-[var(--primary-color)] text-white'
+                        : 'border-[var(--card-border-dark)] bg-[var(--page-bg-dark)] text-slate-200 hover:border-slate-700'
+                    }`}
+                  >
+                    <span className="text-xs sm:text-sm font-semibold text-white">Pay with MoynaPay</span>
+                    <p className="text-xs text-slate-400 leading-snug">Automatic, verified online payment</p>
+                  </button>
+                )}
                 {activeMethods.map((method) => {
                   const selected = activeMethod?.id === method.id;
                   const showLogoImg =
@@ -583,14 +643,15 @@ export function WalletView({
               max={methodMaxBdt}
               step="1"
               required
-              disabled={submitting || !activeMethod}
+              disabled={submitting || (!activeMethod && !isMoynaPay)}
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60"
             />
           </div>
 
-          {/* 4. Sender Number & TrxID */}
+          {/* 4. Sender Number & TrxID (manual methods only) */}
+          {!isMoynaPay && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
@@ -644,6 +705,7 @@ export function WalletView({
               />
             </div>
           </div>
+          )}
 
           {errorMsg && (
             <div
@@ -715,10 +777,12 @@ export function WalletView({
 
           <button
             type="submit"
-            disabled={submitting || isBanned || isLoadingMethods || !activeMethod}
+            disabled={submitting || isBanned || isLoadingMethods || (!activeMethod && !isMoynaPay)}
             className="w-full py-3 px-4 theme-btn-primary disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold rounded-xl transition-colors cursor-pointer"
           >
-            {submitting ? 'Submitting Deposit...' : 'Submit Deposit'}
+            {isMoynaPay
+              ? submitting ? 'Redirecting...' : 'Add Money'
+              : submitting ? 'Submitting Deposit...' : 'Submit Deposit'}
           </button>
         </form>
 

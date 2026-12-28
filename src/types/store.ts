@@ -316,6 +316,7 @@ export interface OrderRecord {
 
 export interface PaymentTransactionRecord {
   id: string;
+  type?: 'order' | 'deposit';
   orderId: string;
   orderIds?: string[];
   orderNumber: string;

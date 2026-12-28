@@ -226,7 +226,7 @@ export function AdminPaymentTransactionsSection({
             No payment transactions found
           </p>
           <p className="text-xs text-slate-400">
-            Automated MoynaPay payments initiated at checkout will appear here.
+            Automated MoynaPay payments from checkout and wallet deposits will appear here.
           </p>
         </div>
       ) : (
@@ -235,7 +235,8 @@ export function AdminPaymentTransactionsSection({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-950/70 border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-4">Order ID</th>
+                  <th className="py-3 px-4">Reference</th>
+                  <th className="py-3 px-4">Type</th>
                   <th className="py-3 px-4">Txn ID</th>
                   <th className="py-3 px-4">Customer</th>
                   <th className="py-3 px-4 text-right">Amount</th>
@@ -256,6 +257,9 @@ export function AdminPaymentTransactionsSection({
                       <p className="font-mono-tabular text-[11px] text-slate-400">
                         {txn.orderId}
                       </p>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap text-slate-200">
+                      {txn.type === 'deposit' ? 'Deposit' : 'Order'}
                     </td>
                     <td className="py-3 px-4 font-mono-tabular text-slate-200 whitespace-nowrap">
                       {txn.paymentTxnId || (

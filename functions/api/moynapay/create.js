@@ -1,6 +1,8 @@
 import { createFirebaseClients, verifyFirebaseIdToken } from '../_lib/firebase.js';
 import {
   MOYNAPAY_BASE_URL,
+  WALLET_BALANCE_CAP_BDT,
+  validateDepositAmount,
   allocateDiscountAcrossLines,
   buildMoynaPayCreatePayload,
   computeServerCouponDiscount,
@@ -86,6 +88,14 @@ export async function onRequestPost(context) {
       billing.address || userSnap.data?.address || '',
       300
     );
+
+    // Wallet deposit: no cart, amount validated server-side
+    if (body.type === 'deposit') {
+      return await createDeposit({
+        fb, apiKey, request, authUser, userSnap, generalSettings,
+        rawAmount: body.amount, cusName, cusEmail,
+      });
+    }
 
     if (cusName.length < 2) {
       return jsonResponse({ error: 'Please enter a valid customer name.' }, 400);
@@ -318,4 +328,73 @@ export async function onRequestPost(context) {
       500
     );
   }
+}
+
+async function createDeposit({
+  fb, apiKey, request, authUser, userSnap, generalSettings, rawAmount, cusName, cusEmail,
+}) {
+  if (!userSnap.exists) {
+    return jsonResponse({ error: 'User profile not found. Please sign in again.' }, 400);
+  }
+  const check = validateDepositAmount(rawAmount, generalSettings?.minWalletDepositBdt);
+  if (!check.valid) return jsonResponse({ error: check.error }, 400);
+  if (Number(userSnap.data?.walletBalance ?? 0) + check.amount > WALLET_BALANCE_CAP_BDT) {
+    return jsonResponse({ error: 'This deposit would exceed the maximum wallet balance.' }, 400);
+  }
+
+  const depositId = generateDocId('dep');
+  await fb.fsCommit([
+    fb.makeSetWrite(
+      'paymentTransactions',
+      depositId,
+      {
+        type: 'deposit',
+        orderId: depositId,
+        orderNumber: generateOrderNumber(),
+        orderIds: [],
+        userId: authUser.uid,
+        customerName: cusName,
+        customerEmail: cusEmail,
+        gateway: 'moynapay',
+        amount: check.amount,
+        currency: 'BDT',
+        txnId: '',
+        status: 'Pending',
+        processed: false,
+      },
+      ['createdAt', 'updatedAt'],
+      { exists: false }
+    ),
+  ]);
+
+  const mpRes = await fetch(`${MOYNAPAY_BASE_URL}/api/payment/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'API-KEY': apiKey },
+    body: JSON.stringify(
+      buildMoynaPayCreatePayload({
+        cusName,
+        cusEmail,
+        amount: check.amount,
+        orderId: depositId,
+        origin: new URL(request.url).origin,
+        type: 'deposit',
+      })
+    ),
+  });
+  const mpBody = await mpRes.json().catch(() => ({}));
+  const paymentUrl = String(mpBody?.payment_url || mpBody?.data?.payment_url || '').trim();
+
+  if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
+    const reason = mpBody?.message || mpBody?.error || 'Unable to start MoynaPay checkout.';
+    await markMoynaPayFailed({ fb, txnDocId: depositId, reason });
+    return jsonResponse({ error: reason }, 502);
+  }
+
+  return jsonResponse({
+    ok: true,
+    type: 'deposit',
+    orderId: depositId,
+    amount: check.amount,
+    payment_url: paymentUrl,
+  });
 }

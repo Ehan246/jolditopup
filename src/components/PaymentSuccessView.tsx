@@ -18,14 +18,16 @@ interface PaymentSuccessViewProps {
   user: User | null;
   authLoading: boolean;
   paymentMethods?: PaymentMethodConfig[];
-  onPaymentVerified: (verifiedOrders: OrderRecord[]) => void;
+  onPaymentVerified: (verifiedOrders: OrderRecord[], result: VerifiedMoynaPayResponse) => void;
+  onGoToWallet?: () => void;
   onRequestSignIn: (notice?: string) => void;
   onGoToOrders: () => void;
   onBackToCheckout: () => void;
   onContinueShopping: () => void;
 }
 
-interface VerifiedMoynaPayResponse {
+export interface VerifiedMoynaPayResponse {
+  type?: 'order' | 'deposit';
   ok?: boolean;
   verified?: boolean;
   alreadyProcessed?: boolean;
@@ -69,6 +71,7 @@ export function PaymentSuccessView({
   authLoading,
   paymentMethods,
   onPaymentVerified,
+  onGoToWallet,
   onRequestSignIn,
   onGoToOrders,
   onBackToCheckout,
@@ -79,6 +82,11 @@ export function PaymentSuccessView({
       typeof window !== 'undefined'
         ? parsePaymentReturnParams(window.location.search)
         : { orderId: '', transactionId: '' },
+    []
+  );
+
+  const isDeposit = useMemo(
+    () => typeof window !== 'undefined' && /[?&]type=deposit/.test(window.location.search),
     []
   );
 
@@ -134,7 +142,8 @@ export function PaymentSuccessView({
 
         setVerifiedData(payload);
         onPaymentVerifiedRef.current(
-          Array.isArray(payload.orders) ? payload.orders : []
+          Array.isArray(payload.orders) ? payload.orders : [],
+          payload
         );
       } catch (err) {
         if (cancelled) return;
@@ -181,17 +190,17 @@ export function PaymentSuccessView({
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
-            onClick={onGoToOrders}
+            onClick={isDeposit ? onGoToWallet : onGoToOrders}
             className="px-5 py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold rounded-xl cursor-pointer"
           >
-            View My Orders
+            {isDeposit ? 'Go to Wallet' : 'View My Orders'}
           </button>
           <button
             type="button"
-            onClick={onBackToCheckout}
+            onClick={isDeposit ? onGoToWallet : onBackToCheckout}
             className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-xl cursor-pointer"
           >
-            Back to Checkout
+            {isDeposit ? 'Back to Wallet' : 'Back to Checkout'}
           </button>
         </div>
       </section>
@@ -215,7 +224,7 @@ export function PaymentSuccessView({
             Verifying MoynaPay Payment...
           </h1>
           <p className="text-sm text-slate-300">
-            Confirming your payment status directly with MoynaPay and queueing your top-up order.
+            Confirming your payment status directly with MoynaPay. Please keep this page open.
           </p>
         </div>
         {(initialParams.orderId || initialParams.transactionId) && (
@@ -306,19 +315,45 @@ export function PaymentSuccessView({
           </button>
           <button
             type="button"
-            onClick={onGoToOrders}
+            onClick={isDeposit ? onGoToWallet : onGoToOrders}
             className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold rounded-xl cursor-pointer"
           >
-            My Orders
+            {isDeposit ? 'Go to Wallet' : 'My Orders'}
           </button>
           <button
             type="button"
-            onClick={onBackToCheckout}
+            onClick={isDeposit ? onGoToWallet : onBackToCheckout}
             className="px-4 py-2.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 text-sm font-semibold rounded-xl cursor-pointer"
           >
-            Back to Checkout
+            {isDeposit ? 'Back to Wallet' : 'Back to Checkout'}
           </button>
         </div>
+      </section>
+    );
+  }
+
+  if (verifiedData.type === 'deposit') {
+    return (
+      <section
+        aria-label="Wallet deposit verified"
+        data-testid="payment-success-deposit"
+        className="max-w-lg mx-auto my-8 bg-[var(--card-bg-dark)] border border-emerald-500/35 glass-card-dark rounded-2xl p-8 text-center space-y-4 text-slate-100 shadow-2xl"
+      >
+        <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-300" aria-hidden="true" />
+        <h1 className="font-display text-2xl font-bold text-white">Money Added to Wallet</h1>
+        <p className="text-sm text-slate-300">
+          {formatBdt(verifiedData.paidAmount ?? 0)} has been credited to your wallet.
+        </p>
+        <p className="text-xs font-mono-tabular text-slate-400 break-all">
+          Txn ID: {verifiedData.transactionId}
+        </p>
+        <button
+          type="button"
+          onClick={onGoToWallet}
+          className="px-5 py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold rounded-xl cursor-pointer"
+        >
+          Go to Wallet
+        </button>
       </section>
     );
   }
@@ -411,7 +446,7 @@ export function PaymentSuccessView({
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         <button
           type="button"
-          onClick={onGoToOrders}
+          onClick={isDeposit ? onGoToWallet : onGoToOrders}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold rounded-xl cursor-pointer"
         >
           <ShoppingBag className="w-4 h-4" aria-hidden="true" />

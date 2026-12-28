@@ -631,6 +631,7 @@ export function buildMoynaPayCreatePayload({
   amount,
   orderId,
   origin,
+  type = 'order',
 }) {
   const cleanOrigin = String(origin || '').replace(/\/+$/, '');
   const cleanOrderId = encodeURIComponent(orderId);
@@ -638,13 +639,28 @@ export function buildMoynaPayCreatePayload({
     cus_name: sanitizeText(cusName || 'Customer', 80) || 'Customer',
     cus_email: sanitizeText(cusEmail || 'customer@jolditopup.com', 120) || 'customer@jolditopup.com',
     amount: Math.round(Number(amount)),
-    success_url: `${cleanOrigin}/payment/success?orderId=${cleanOrderId}`,
-    cancel_url: `${cleanOrigin}/checkout`,
+    success_url: `${cleanOrigin}/payment/success?orderId=${cleanOrderId}${type === 'deposit' ? '&type=deposit' : ''}`,
+    cancel_url: `${cleanOrigin}/${type === 'deposit' ? 'wallet' : 'checkout'}`,
     webhook_url: `${cleanOrigin}/api/moynapay/webhook`,
     metadata: {
       order_id: orderId,
+      ...(type === 'deposit' ? { type } : {}),
     },
   };
+}
+
+export const WALLET_DEPOSIT_DEFAULT_MIN_BDT = 100;
+export const WALLET_DEPOSIT_MAX_BDT = 50000;
+export const WALLET_BALANCE_CAP_BDT = 500000; // matches firestore.rules
+
+export function validateDepositAmount(rawAmount, configuredMin) {
+  const min = Math.max(1, Number(configuredMin) || WALLET_DEPOSIT_DEFAULT_MIN_BDT);
+  const max = WALLET_DEPOSIT_MAX_BDT;
+  const amount = Number(rawAmount);
+  if (!Number.isInteger(amount) || amount < min || amount > max) {
+    return { valid: false, error: `Enter a whole amount between ৳${min} and ৳${max}.` };
+  }
+  return { valid: true, amount };
 }
 
 export function extractVerifyFields(raw) {

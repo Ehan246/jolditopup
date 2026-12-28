@@ -83,6 +83,7 @@ async function handleVerifyRequest(request, env, params = {}) {
     return jsonResponse({
       verified: true,
       alreadyProcessed: true,
+      type: txnDoc.data?.type || 'order',
       orderId: txnDoc.id,
       orderNumber: txnDoc.data?.orderNumber || txnDoc.id,
       transactionId: txnDoc.data?.txnId || effectiveTxnId,
@@ -166,6 +167,7 @@ async function handleVerifyRequest(request, env, params = {}) {
 
   return jsonResponse({
     verified: true,
+    type: result.type || 'order',
     alreadyProcessed: result.alreadyProcessed,
     orderId: result.orderId,
     orderNumber: txnDoc.data?.orderNumber || result.orderId,

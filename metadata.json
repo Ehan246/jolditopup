@@ -1,0 +1,6 @@
+{
+  "name": "JoldiTopUp",
+  "description": "বাংলাদেশে গেম টপ-আপ ও ডিজিটাল ভাউচার কিনুন সহজে। bKash, Nagad, Rocket পেমেন্ট। দ্রুত ডেলিভারি, ২৪/৭।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

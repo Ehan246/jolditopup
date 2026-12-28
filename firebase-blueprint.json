@@ -1,0 +1,1094 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account, contact preferences, role, ban status, and Joldi Wallet balance.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "signInMethod": {
+          "type": "string",
+          "enum": ["google", "password"]
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "defaultFreeFireUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "defaultPubgUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "isBanned": {
+          "type": "boolean"
+        },
+        "walletBalance": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "walletBalance", "createdAt", "updatedAt"]
+    },
+    "TopupOrder": {
+      "title": "TopupOrder",
+      "description": "A digital top-up or subscription order placed by a user.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "productTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "packageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "packageLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "amountBdt": {
+          "type": "number"
+        },
+        "playerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "zoneId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "orderDetails": {
+          "type": "object",
+          "description": "Dynamic custom fields or account option values submitted at checkout."
+        },
+        "couponCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "discountBdt": {
+          "type": "number"
+        },
+        "billingEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "billingPhone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "billingAddress": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "paymentMethod": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "senderNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "trxId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "paymentTxnId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Processing", "Paid", "Pending", "Failed", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "productId",
+        "productTitle",
+        "packageId",
+        "packageLabel",
+        "amountBdt",
+        "playerUid",
+        "zoneId",
+        "paymentMethod",
+        "senderNumber",
+        "trxId",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletDeposit": {
+      "title": "WalletDeposit",
+      "description": "A wallet add-money deposit transaction.",
+      "type": "object",
+      "properties": {
+        "depositNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "method": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amountBdt": {
+          "type": "number"
+        },
+        "senderNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "trxId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Pending", "Rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "depositNumber",
+        "userId",
+        "method",
+        "amountBdt",
+        "senderNumber",
+        "trxId",
+        "status",
+        "createdAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket submitted from the User Dashboard with optional admin reply.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "userEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "In Review", "Resolved"]
+        },
+        "adminReply": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "repliedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ticketNumber",
+        "userId",
+        "userName",
+        "userEmail",
+        "category",
+        "orderNumber",
+        "subject",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Admin-managed game or digital service product with packages and active toggle.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["special", "freefire", "games", "social", "apps", "mobile"]
+        },
+        "categoryLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "deliverySpeed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "inputKind": {
+          "type": "string",
+          "enum": ["uid", "uid_zone", "phone", "email"]
+        },
+        "inputLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "inputPlaceholder": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "secondaryInputLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "secondaryInputPlaceholder": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "accentFrom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "accentTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "iconKey": {
+          "type": "string",
+          "enum": ["diamond", "uc", "shield", "gamepad", "voucher", "crown", "sparkles", "mobile", "social", "app"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "instructions": {
+          "type": "array"
+        },
+        "packages": {
+          "type": "array"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "category",
+        "categoryLabel",
+        "deliverySpeed",
+        "inputKind",
+        "inputLabel",
+        "accentFrom",
+        "accentTo",
+        "iconKey",
+        "isActive",
+        "instructions",
+        "packages",
+        "updatedAt"
+      ]
+    },
+    "SitePaymentSettings": {
+      "title": "SitePaymentSettings",
+      "description": "Admin-configurable manual payment gateway numbers displayed at checkout.",
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["channels", "updatedAt"]
+    },
+    "RecentFeedItem": {
+      "title": "RecentFeedItem",
+      "description": "Anonymized public feed record for Latest Orders.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "customerAlias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "productTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "packageLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "amountBdt": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Processing", "Paid", "Pending", "Failed", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "customerAlias",
+        "productTitle",
+        "packageLabel",
+        "amountBdt",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Allowlisted administrator accounts stored by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "RefundRequest": {
+      "title": "RefundRequest",
+      "description": "Customer refund request linked to an order, reviewed by admins for wallet credit.",
+      "type": "object",
+      "properties": {
+        "requestNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "productTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "packageLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "amountBdt": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Approved", "Rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestNumber",
+        "orderId",
+        "orderNumber",
+        "userId",
+        "customerName",
+        "productTitle",
+        "packageLabel",
+        "amountBdt",
+        "reason",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminGatewaySecrets": {
+      "title": "AdminGatewaySecrets",
+      "description": "Admin-only API credentials for automated payment gateways (SSLCommerz, bKash API, Nagad API).",
+      "type": "object",
+      "properties": {
+        "sslcommerzStorePassword": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "bkashAppKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "bkashAppSecret": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "nagadPublicKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "nagadPrivateKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sslcommerzStorePassword",
+        "bkashAppKey",
+        "bkashAppSecret",
+        "nagadPublicKey",
+        "nagadPrivateKey",
+        "updatedAt"
+      ]
+    },
+    "UserCart": {
+      "title": "UserCart",
+      "description": "Authenticated user shopping cart synchronized across sessions.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of selected top-up items in cart (max 25)."
+        },
+        "couponCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "items", "couponCode", "updatedAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Admin-managed promotional discount coupon stored by uppercase code ID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["percent", "fixed"]
+        },
+        "value": {
+          "type": "number"
+        },
+        "minOrderAmount": {
+          "type": "number"
+        },
+        "maxDiscount": {
+          "type": "number"
+        },
+        "expiryDate": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "usageLimit": {
+          "type": "number"
+        },
+        "perUserLimit": {
+          "type": "number"
+        },
+        "usedCount": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "type",
+        "value",
+        "minOrderAmount",
+        "perUserLimit",
+        "usedCount",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CouponUsage": {
+      "title": "CouponUsage",
+      "description": "Per-user coupon redemption audit record for enforcing per-user usage limits.",
+      "type": "object",
+      "properties": {
+        "couponId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "couponCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "discountBdt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "couponId",
+        "couponCode",
+        "userId",
+        "orderId",
+        "orderNumber",
+        "discountBdt",
+        "createdAt"
+      ]
+    },
+    "DepositCounter": {
+      "title": "DepositCounter",
+      "description": "Atomic sequential counter for generating unique DP-XXXXX deposit numbers inside Firestore transactions.",
+      "type": "object",
+      "properties": {
+        "lastNumber": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lastNumber", "updatedAt"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Server-managed automated payment gateway ledger (MoynaPay) tracking verified transactions and order status.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32
+        },
+        "orderIds": {
+          "type": "array"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "customerEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "gateway": {
+          "type": "string",
+          "enum": ["moynapay"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "subtotalBdt": {
+          "type": "number"
+        },
+        "discountBdt": {
+          "type": "number"
+        },
+        "couponCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT"]
+        },
+        "txnId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Completed", "Processing", "Paid", "Pending", "Failed", "Cancelled"]
+        },
+        "processed": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "paymentMethodLabel": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "failureReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "fulfillmentNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orderId", "orderNumber", "userId", "gateway", "amount", "currency", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentWebhookLog": {
+      "title": "PaymentWebhookLog",
+      "description": "Server-only idempotency ledger keyed by verified MoynaPay transaction ID to block duplicate fulfillment.",
+      "type": "object",
+      "properties": {
+        "webhookKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "txnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "processedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["webhookKey", "orderId", "txnId", "amount", "status", "processedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account documents containing email, role, ban status, preferences, and wallet balance."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/TopupOrder" },
+      "description": "User top-up and subscription orders scoped by userId."
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/WalletDeposit" },
+      "description": "User wallet deposit records scoped by userId."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User support tickets scoped by userId with admin replies."
+    },
+    "/catalogProducts/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProduct" },
+      "description": "Storefront game and package catalog managed by admins."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SitePaymentSettings" },
+      "description": "Storefront payment channel numbers and settings managed by admins."
+    },
+    "/recentFeed/{feedId}": {
+      "schema": { "$ref": "#/entities/RecentFeedItem" },
+      "description": "Publicly readable anonymized latest order entries."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role directory keyed by Firebase Auth UID."
+    },
+    "/refundRequests/{refundId}": {
+      "schema": { "$ref": "#/entities/RefundRequest" },
+      "description": "Order refund requests keyed deterministically by ref_{orderId}."
+    },
+    "/adminSecrets/{secretId}": {
+      "schema": { "$ref": "#/entities/AdminGatewaySecrets" },
+      "description": "Admin-only encrypted/protected payment gateway secrets isolated from public reads."
+    },
+    "/carts/{userId}": {
+      "schema": { "$ref": "#/entities/UserCart" },
+      "description": "Private user shopping cart document synced with the user's account."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Publicly readable promotional discount coupons managed by admins."
+    },
+    "/couponUsages/{usageId}": {
+      "schema": { "$ref": "#/entities/CouponUsage" },
+      "description": "Coupon redemption audit log scoped per user for perUserLimit enforcement."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/DepositCounter" },
+      "description": "Transactional sequence counter for generating unique deposit numbers."
+    },
+    "/paymentTransactions/{txnId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Server-written automated gateway transaction logs readable by admin or order owner."
+    },
+    "/paymentWebhooks/{webhookId}": {
+      "schema": { "$ref": "#/entities/PaymentWebhookLog" },
+      "description": "Strictly server-only idempotency ledger preventing duplicate webhook processing."
+    }
+  }
+}

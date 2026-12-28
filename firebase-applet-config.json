@@ -1,0 +1,12 @@
+{
+  "projectId": "otp-send-bot",
+  "appId": "1:407298046392:web:fe79686de3dcff3742b74d",
+  "apiKey": "AIzaSyAOKkYYSUV7GLODGXEaq6FxD4Ue6aLhccw",
+  "authDomain": "otp-send-bot.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-19765edb-42e0-4dd3-a2c4-edde5a7bb63c",
+  "storageBucket": "otp-send-bot.firebasestorage.app",
+  "messagingSenderId": "407298046392",
+  "measurementId": "",
+  "oAuthClientId": "407298046392-scmtchqi7uadub2kdvb7n38fmknls642.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}

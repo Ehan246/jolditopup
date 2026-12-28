@@ -80,7 +80,8 @@ const DATE_PRESETS: Array<{ id: OrderDateRangePreset; label: string }> = [
 
 const PAYMENT_OPTIONS: Array<{ id: 'all' | PaymentMethodId; label: string }> = [
   { id: 'all', label: 'All Payment Methods' },
-  { id: 'moynapay', label: 'MoynaPay (Auto)' },
+  { id: 'emonpay', label: 'EmonPay (Auto)' },
+  { id: 'moynapay', label: 'MoynaPay (Old)' },
   { id: 'bkash', label: 'bKash' },
   { id: 'nagad', label: 'Nagad' },
   { id: 'rocket', label: 'Rocket' },

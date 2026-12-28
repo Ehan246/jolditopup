@@ -4,22 +4,22 @@ import {
   extractWebhookOrderId,
   extractWebhookTransactionId,
   jsonResponse,
-  validateMoynaPayVerifyResult,
-} from '../_lib/moynapayLogic.js';
+  validateEmonPayVerifyResult,
+} from '../_lib/emonpayLogic.js';
 import {
-  finalizeMoynaPayTransaction,
-  markMoynaPayFailed,
+  finalizeEmonPayTransaction,
+  markEmonPayFailed,
   resolvePaymentTransactionDoc,
-  verifyWithMoynaPayApi,
+  verifyWithEmonPayApi,
 } from '../_lib/fulfillment.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    const apiKey = String(env?.MOYNAPAY_API_KEY || '').trim();
+    const apiKey = String(env?.EMONPAY_API_KEY || '').trim();
     if (!apiKey) {
-      return jsonResponse({ error: 'MOYNAPAY_API_KEY is not configured.' }, 500);
+      return jsonResponse({ error: 'EMONPAY_API_KEY is not configured.' }, 500);
     }
 
     const rawText = await request.text();
@@ -38,8 +38,8 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: 'Missing transaction_id in webhook payload.' }, 400);
     }
 
-    // NEVER trust payload.status or payload.amount; always re-verify with MoynaPay Verify API.
-    const verifyCall = await verifyWithMoynaPayApi({
+    // NEVER trust payload.status or payload.amount; always re-verify with EmonPay Verify API.
+    const verifyCall = await verifyWithEmonPayApi({
       apiKey,
       transactionId,
     });
@@ -50,7 +50,7 @@ export async function onRequestPost(context) {
           error:
             verifyCall.raw?.message ||
             verifyCall.raw?.error ||
-            `MoynaPay Verify API failed (${verifyCall.statusCode}).`,
+            `EmonPay Verify API failed (${verifyCall.statusCode}).`,
         },
         502
       );
@@ -68,20 +68,20 @@ export async function onRequestPost(context) {
 
     if (!txnDoc.exists) {
       return jsonResponse(
-        { error: 'Matching order record not found for MoynaPay webhook.' },
+        { error: 'Matching order record not found for EmonPay webhook.' },
         404
       );
     }
 
     const expectedAmount = Number(txnDoc.data?.amount ?? 0);
-    const validation = validateMoynaPayVerifyResult(verifyCall.raw, {
+    const validation = validateEmonPayVerifyResult(verifyCall.raw, {
       expectedAmount,
       expectedOrderId: txnDoc.id,
     });
 
     if (!validation.ok) {
       if (['FAILED', 'CANCELLED', 'CANCELED', 'EXPIRED'].includes(verifiedFields.status)) {
-        await markMoynaPayFailed({
+        await markEmonPayFailed({
           fb,
           txnDocId: txnDoc.id,
           transactionId: verifiedFields.transactionId || transactionId,
@@ -108,7 +108,7 @@ export async function onRequestPost(context) {
       );
     }
 
-    const result = await finalizeMoynaPayTransaction({
+    const result = await finalizeEmonPayTransaction({
       fb,
       env,
       txnDocId: txnDoc.id,
@@ -128,7 +128,7 @@ export async function onRequestPost(context) {
       status: result.orderStatus,
     });
   } catch (err) {
-    console.error('MoynaPay webhook error:', err);
+    console.error('EmonPay webhook error:', err);
     return jsonResponse(
       { error: err instanceof Error ? err.message : 'Internal webhook handler error.' },
       err?.statusCode || 500

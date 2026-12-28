@@ -317,11 +317,11 @@ export function AdminPaymentGatewaySection({
     }
   };
 
-  const handleToggleMoynaPay = async (nextEnabled: boolean) => {
+  const handleToggleEmonPay = async (nextEnabled: boolean) => {
     const previous = gatewayConfig;
     const nextConfig: AutomatedGatewaySettings = {
       ...gatewayConfig,
-      moynapayEnabled: nextEnabled,
+      emonpayEnabled: nextEnabled,
     };
     setGatewayConfig(nextConfig);
     setGatewayMsg(null);
@@ -330,8 +330,8 @@ export function AdminPaymentGatewaySection({
     try {
       await onSavePaymentGateways(nextConfig);
       const msg = nextEnabled
-        ? 'MoynaPay Automatic Payment Gateway enabled.'
-        : 'MoynaPay Automatic Payment Gateway disabled.';
+        ? 'EmonPay Automatic Payment Gateway enabled.'
+        : 'EmonPay Automatic Payment Gateway disabled.';
       setGatewayMsg(msg);
       onNotifyToast?.(msg);
     } catch (err) {
@@ -339,7 +339,7 @@ export function AdminPaymentGatewaySection({
       setGatewayErr(
         err instanceof Error
           ? err.message
-          : 'Unable to update MoynaPay gateway toggle.'
+          : 'Unable to update EmonPay gateway toggle.'
       );
     } finally {
       setSavingGateways(false);
@@ -739,7 +739,7 @@ export function AdminPaymentGatewaySection({
           </div>
         </div>
 
-        {/* MoynaPay Automated Gateway */}
+        {/* EmonPay Automated Gateway */}
         <div className="p-4 sm:p-5 rounded-xl border border-cyan-200 bg-cyan-50/70 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -748,7 +748,7 @@ export function AdminPaymentGatewaySection({
               </span>
               <div>
                 <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                  MoynaPay Automatic Gateway
+                  EmonPay Automatic Gateway
                 </h3>
                 <p className="text-xs text-slate-600">
                   Instant bKash, Nagad, Rocket &amp; Cards. This switch controls checkout; wallet deposit has its own under Wallet Deposit Methods.
@@ -759,16 +759,16 @@ export function AdminPaymentGatewaySection({
             <label className="relative inline-flex items-center cursor-pointer">
               <input
                 type="checkbox"
-                data-testid="moynapay-admin-toggle"
-                aria-label="Enable MoynaPay Automatic Gateway"
-                checked={gatewayConfig.moynapayEnabled !== false}
+                data-testid="emonpay-admin-toggle"
+                aria-label="Enable EmonPay Automatic Gateway"
+                checked={gatewayConfig.emonpayEnabled === true}
                 disabled={savingGateways}
-                onChange={(e) => void handleToggleMoynaPay(e.target.checked)}
+                onChange={(e) => void handleToggleEmonPay(e.target.checked)}
                 className="sr-only peer"
               />
               <div className="w-10 h-5 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-600"></div>
               <span className="ml-2 text-xs font-bold text-slate-800">
-                {gatewayConfig.moynapayEnabled !== false ? 'ENABLED' : 'DISABLED'}
+                {gatewayConfig.emonpayEnabled === true ? 'ENABLED' : 'DISABLED'}
               </span>
             </label>
           </div>
@@ -776,21 +776,21 @@ export function AdminPaymentGatewaySection({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px] text-slate-700 pt-1">
             <div className="p-2.5 rounded-lg bg-white/80 border border-cyan-200/80">
               <p className="font-semibold text-slate-900">Create Endpoint</p>
-              <p className="font-mono-tabular text-slate-600 mt-0.5">/api/moynapay/create</p>
+              <p className="font-mono-tabular text-slate-600 mt-0.5">/api/emonpay/create</p>
             </div>
             <div className="p-2.5 rounded-lg bg-white/80 border border-cyan-200/80">
               <p className="font-semibold text-slate-900">Verify Endpoint</p>
-              <p className="font-mono-tabular text-slate-600 mt-0.5">/api/moynapay/verify</p>
+              <p className="font-mono-tabular text-slate-600 mt-0.5">/api/emonpay/verify</p>
             </div>
             <div className="p-2.5 rounded-lg bg-white/80 border border-cyan-200/80">
               <p className="font-semibold text-slate-900">Webhook Endpoint</p>
-              <p className="font-mono-tabular text-slate-600 mt-0.5">/api/moynapay/webhook</p>
+              <p className="font-mono-tabular text-slate-600 mt-0.5">/api/emonpay/webhook</p>
             </div>
           </div>
 
           <p className="text-[11px] text-slate-600">
             API Key &amp; Service Account credentials are stored strictly in Cloudflare Pages Secrets (
-            <code className="font-mono text-slate-800">MOYNAPAY_API_KEY</code>,{' '}
+            <code className="font-mono text-slate-800">EMONPAY_API_KEY</code>,{' '}
             <code className="font-mono text-slate-800">FIREBASE_SERVICE_ACCOUNT</code>,{' '}
             <code className="font-mono text-slate-800">FIREBASE_PROJECT_ID</code>) and never exposed to client code.
           </p>

@@ -201,7 +201,7 @@ export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
 };
 
 export const DEFAULT_PAYMENT_GATEWAY_CONFIG: AutomatedGatewaySettings = {
-  moynapayEnabled: true,
+  emonpayEnabled: false,
   sslcommerzEnabled: false,
   sslcommerzSandbox: true,
   sslcommerzStoreId: '',
@@ -212,7 +212,7 @@ export const DEFAULT_PAYMENT_GATEWAY_CONFIG: AutomatedGatewaySettings = {
   nagadApiEnabled: false,
   nagadMerchantId: '',
   nagadConfigured: false,
-  gatewayNotice: 'MoynaPay (bKash, Nagad, Rocket & Cards) অটো ভেরিফিকেশন ও ম্যানুয়াল পেমেন্ট চালু আছে।',
+  gatewayNotice: 'EmonPay (bKash, Nagad, Rocket & Cards) অটো ভেরিফিকেশন ও ম্যানুয়াল পেমেন্ট চালু আছে।',
 };
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
@@ -2513,8 +2513,8 @@ export function normalizeSiteSettings(
   if (rawAutomated) {
     const pg = rawAutomated as Record<string, unknown>;
     paymentGateways = {
-      moynapayEnabled:
-        typeof pg.moynapayEnabled === 'boolean' ? pg.moynapayEnabled : true,
+      emonpayEnabled:
+        typeof pg.emonpayEnabled === 'boolean' ? pg.emonpayEnabled : false,
       sslcommerzEnabled: Boolean(pg.sslcommerzEnabled),
       sslcommerzSandbox:
         typeof pg.sslcommerzSandbox === 'boolean' ? pg.sslcommerzSandbox : true,

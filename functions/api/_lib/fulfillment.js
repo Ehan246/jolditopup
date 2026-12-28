@@ -1,8 +1,8 @@
 import {
-  MOYNAPAY_BASE_URL,
+  EMONPAY_BASE_URL,
   extractVerifyFields,
   sanitizeText,
-} from './moynapayLogic.js';
+} from './emonpayLogic.js';
 
 function toSafeWebhookKey(transactionId) {
   const clean = String(transactionId || '')
@@ -12,18 +12,18 @@ function toSafeWebhookKey(transactionId) {
   return suffix ? `mp_${suffix}` : '';
 }
 
-export async function verifyWithMoynaPayApi({ apiKey, transactionId }) {
+export async function verifyWithEmonPayApi({ apiKey, transactionId }) {
   const cleanKey = String(apiKey || '').trim();
   const cleanTxnId = sanitizeText(transactionId, 120);
 
   if (!cleanKey) {
-    throw new Error('MOYNAPAY_API_KEY secret is not configured.');
+    throw new Error('EMONPAY_API_KEY secret is not configured.');
   }
   if (!cleanTxnId) {
     throw new Error('Transaction ID is required for verification.');
   }
 
-  const endpoint = `${MOYNAPAY_BASE_URL}/api/payment/verify`;
+  const endpoint = `${EMONPAY_BASE_URL}/api/payment/verify`;
   const headers = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -55,6 +55,7 @@ export async function verifyWithMoynaPayApi({ apiKey, transactionId }) {
     }
   }
 
+  console.log('[emonpay/verify] fields:', Object.keys(raw?.data || raw || {}).join(','));
   return {
     ok: res.ok,
     statusCode: res.status,
@@ -103,7 +104,7 @@ export async function resolvePaymentTransactionDoc({ fb, orderId, transactionId 
           userId: ordSnap.data.userId || '',
           customerName: ordSnap.data.customerName || 'Customer',
           customerEmail: ordSnap.data.userEmail || ordSnap.data.billingEmail || '',
-          gateway: 'moynapay',
+          gateway: 'emonpay',
           amount: Number(ordSnap.data.amountBdt || 0),
           currency: 'BDT',
           txnId: ordSnap.data.paymentTxnId || ordSnap.data.trxId || '',
@@ -198,7 +199,7 @@ async function executeTopupFulfillment({ fb, env, txnDocId, orderIds, txnData, v
   };
 }
 
-export async function finalizeMoynaPayTransaction({
+export async function finalizeEmonPayTransaction({
   fb,
   env,
   txnDocId,
@@ -235,7 +236,7 @@ export async function finalizeMoynaPayTransaction({
         const existingOrderId = webhookSnap.data?.orderId || '';
         if (existingOrderId && existingOrderId !== txnDocId) {
           const conflictErr = new Error(
-            'This MoynaPay transaction ID has already been applied to a different order.'
+            'This EmonPay transaction ID has already been applied to a different order.'
           );
           conflictErr.statusCode = 409;
           throw conflictErr;
@@ -349,7 +350,7 @@ export async function finalizeMoynaPayTransaction({
               oid,
               {
                 status: 'Paid',
-                paymentMethod: 'moynapay',
+                paymentMethod: 'emonpay',
                 trxId: effectiveTxnId.slice(0, 40),
                 paymentTxnId: effectiveTxnId,
                 paidAmount: paidShare,
@@ -422,7 +423,7 @@ export async function finalizeMoynaPayTransaction({
             status: 'Paid',
             processed: true,
             source,
-            paymentMethodLabel: verifyResult.parsed?.paymentMethodLabel || 'moynapay',
+            paymentMethodLabel: verifyResult.parsed?.paymentMethodLabel || 'emonpay',
           },
           ['paidAt', 'updatedAt']
         )
@@ -472,7 +473,7 @@ function fail(message, statusCode) {
 // Credits the wallet exactly once: balance, ledger, deposit record and flag commit atomically.
 async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effectiveTxnId, source }) {
   if (verifyResult.status !== 'COMPLETED' || verifyResult.parsed?.orderId !== txnDocId) {
-    throw fail('MoynaPay did not confirm a completed payment for this deposit reference.', 400);
+    throw fail('EmonPay did not confirm a completed payment for this deposit reference.', 400);
   }
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -493,7 +494,7 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
       };
 
       if (ledger.exists && ledger.data?.orderId !== txnDocId) {
-        throw fail('This MoynaPay transaction ID has already been used.', 409);
+        throw fail('This EmonPay transaction ID has already been used.', 409);
       }
       if (ledger.exists || data.processed === true) {
         await fb.fsRollback(txId);
@@ -530,9 +531,9 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
               userId: data.userId,
               userEmail: data.customerEmail,
               userName: data.customerName,
-              method: 'moynapay',
+              method: 'emonpay',
               amountBdt: data.amount,
-              senderNumber: 'MoynaPay',
+              senderNumber: 'EmonPay',
               trxId: effectiveTxnId.slice(0, 40),
               status: 'Completed',
             },
@@ -565,7 +566,7 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
   throw fail('Could not record the deposit. Please retry.', 503);
 }
 
-export async function markMoynaPayFailed({
+export async function markEmonPayFailed({
   fb,
   txnDocId,
   transactionId = '',

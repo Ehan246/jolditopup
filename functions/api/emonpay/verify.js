@@ -3,20 +3,20 @@ import {
   extractVerifyFields,
   jsonResponse,
   sanitizeText,
-  validateMoynaPayVerifyResult,
-} from '../_lib/moynapayLogic.js';
+  validateEmonPayVerifyResult,
+} from '../_lib/emonpayLogic.js';
 import {
-  finalizeMoynaPayTransaction,
-  markMoynaPayFailed,
+  finalizeEmonPayTransaction,
+  markEmonPayFailed,
   resolvePaymentTransactionDoc,
-  verifyWithMoynaPayApi,
+  verifyWithEmonPayApi,
 } from '../_lib/fulfillment.js';
 
 async function handleVerifyRequest(request, env, params = {}) {
-  const apiKey = String(env?.MOYNAPAY_API_KEY || '').trim();
+  const apiKey = String(env?.EMONPAY_API_KEY || '').trim();
   if (!apiKey) {
     return jsonResponse(
-      { verified: false, error: 'MoynaPay API key is not configured on Cloudflare Pages.' },
+      { verified: false, error: 'EmonPay API key is not configured on Cloudflare Pages.' },
       500
     );
   }
@@ -104,8 +104,8 @@ async function handleVerifyRequest(request, env, params = {}) {
     );
   }
 
-  // 4. Call MoynaPay Verify API (never trust client query params)
-  const verifyCall = await verifyWithMoynaPayApi({
+  // 4. Call EmonPay Verify API (never trust client query params)
+  const verifyCall = await verifyWithEmonPayApi({
     apiKey,
     transactionId: effectiveTxnId,
   });
@@ -117,7 +117,7 @@ async function handleVerifyRequest(request, env, params = {}) {
         error:
           verifyCall.raw?.message ||
           verifyCall.raw?.error ||
-          `MoynaPay verification failed (HTTP ${verifyCall.statusCode}).`,
+          `EmonPay verification failed (HTTP ${verifyCall.statusCode}).`,
       },
       502
     );
@@ -125,7 +125,7 @@ async function handleVerifyRequest(request, env, params = {}) {
 
   // 5. Enforce status === 'COMPLETED', orderId match, and amount match
   const expectedAmount = Number(txnDoc.data?.amount ?? 0);
-  const validation = validateMoynaPayVerifyResult(verifyCall.raw, {
+  const validation = validateEmonPayVerifyResult(verifyCall.raw, {
     expectedAmount,
     expectedOrderId: txnDoc.id,
   });
@@ -133,7 +133,7 @@ async function handleVerifyRequest(request, env, params = {}) {
   if (!validation.ok) {
     const gwStatus = extractVerifyFields(verifyCall.raw).status;
     if (['FAILED', 'CANCELLED', 'CANCELED', 'EXPIRED'].includes(gwStatus)) {
-      await markMoynaPayFailed({
+      await markEmonPayFailed({
         fb,
         txnDocId: txnDoc.id,
         transactionId: effectiveTxnId,
@@ -152,7 +152,7 @@ async function handleVerifyRequest(request, env, params = {}) {
   }
 
   // 6. Atomically confirm order, store txn details, and trigger TopUp fulfillment
-  const result = await finalizeMoynaPayTransaction({
+  const result = await finalizeEmonPayTransaction({
     fb,
     env,
     txnDocId: txnDoc.id,
@@ -192,7 +192,7 @@ export async function onRequestPost(context) {
         '',
     });
   } catch (err) {
-    console.error('MoynaPay verify error:', err);
+    console.error('EmonPay verify error:', err);
     return jsonResponse(
       {
         verified: false,
@@ -215,7 +215,7 @@ export async function onRequestGet(context) {
         '',
     });
   } catch (err) {
-    console.error('MoynaPay GET verify error:', err);
+    console.error('EmonPay GET verify error:', err);
     return jsonResponse(
       {
         verified: false,

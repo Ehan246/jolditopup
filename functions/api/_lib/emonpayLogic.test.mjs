@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allocateDiscountAcrossLines,
-  buildMoynaPayCreatePayload,
+  buildEmonPayCreatePayload,
   computeServerCouponDiscount,
   DEFAULT_CATALOG_PRICES,
   extractVerifyFields,
@@ -10,8 +10,8 @@ import {
   extractWebhookTransactionId,
   resolveServerPackageCatalog,
   validateAndPriceCartItems,
-  validateMoynaPayVerifyResult,
-} from './moynapayLogic.js';
+  validateEmonPayVerifyResult,
+} from './emonpayLogic.js';
 
 test('resolveServerPackageCatalog merges RTDB games and rejects client price tampering', () => {
   const catalog = resolveServerPackageCatalog([
@@ -88,8 +88,8 @@ test('computeServerCouponDiscount enforces limits and allocateDiscountAcrossLine
   assert.equal(allocated[0].finalAmountBdt + allocated[1].finalAmountBdt, 270);
 });
 
-test('buildMoynaPayCreatePayload constructs expected MoynaPay endpoints and metadata', () => {
-  const payload = buildMoynaPayCreatePayload({
+test('buildEmonPayCreatePayload constructs expected EmonPay endpoints and metadata', () => {
+  const payload = buildEmonPayCreatePayload({
     cusName: 'Rehan Gamer',
     cusEmail: 'rehan@example.com',
     amount: 395,
@@ -102,12 +102,12 @@ test('buildMoynaPayCreatePayload constructs expected MoynaPay endpoints and meta
   assert.equal(payload.amount, 395);
   assert.equal(payload.success_url, 'https://jolditopup.pages.dev/payment/success?orderId=ord_test_123');
   assert.equal(payload.cancel_url, 'https://jolditopup.pages.dev/checkout');
-  assert.equal(payload.webhook_url, 'https://jolditopup.pages.dev/api/moynapay/webhook');
+  assert.equal(payload.webhook_url, 'https://jolditopup.pages.dev/api/emonpay/webhook');
   assert.deepEqual(payload.metadata, { order_id: 'ord_test_123' });
 });
 
-test('validateMoynaPayVerifyResult accepts strictly COMPLETED with matching amount and rejects non-completed or tampered amounts', () => {
-  const valid = validateMoynaPayVerifyResult(
+test('validateEmonPayVerifyResult accepts strictly COMPLETED with matching amount and rejects non-completed or tampered amounts', () => {
+  const valid = validateEmonPayVerifyResult(
     {
       data: {
         status: 'COMPLETED',
@@ -122,21 +122,21 @@ test('validateMoynaPayVerifyResult accepts strictly COMPLETED with matching amou
   assert.equal(valid.transactionId, 'MP-TXN-9988');
   assert.equal(valid.paidAmount, 395);
 
-  const pending = validateMoynaPayVerifyResult(
+  const pending = validateEmonPayVerifyResult(
     { status: 'PENDING', transaction_id: 'MP-TXN-1', amount: 395, metadata: { order_id: 'ord_123' } },
     { expectedAmount: 395, expectedOrderId: 'ord_123' }
   );
   assert.equal(pending.ok, false);
   assert.equal(pending.reason, 'STATUS_NOT_COMPLETED');
 
-  const wrongAmt = validateMoynaPayVerifyResult(
+  const wrongAmt = validateEmonPayVerifyResult(
     { status: 'COMPLETED', transaction_id: 'MP-TXN-1', amount: 10, metadata: { order_id: 'ord_123' } },
     { expectedAmount: 395, expectedOrderId: 'ord_123' }
   );
   assert.equal(wrongAmt.ok, false);
   assert.equal(wrongAmt.reason, 'AMOUNT_MISMATCH');
 
-  const wrongOrder = validateMoynaPayVerifyResult(
+  const wrongOrder = validateEmonPayVerifyResult(
     { status: 'COMPLETED', transaction_id: 'MP-TXN-1', amount: 395, metadata: { order_id: 'ord_other' } },
     { expectedAmount: 395, expectedOrderId: 'ord_123' }
   );

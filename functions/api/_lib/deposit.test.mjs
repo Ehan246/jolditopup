@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finalizeMoynaPayTransaction } from './fulfillment.js';
-import { validateDepositAmount } from './moynapayLogic.js';
+import { finalizeEmonPayTransaction } from './fulfillment.js';
+import { validateDepositAmount } from './emonpayLogic.js';
 
 function fakeFirebase() {
   const db = {
@@ -20,7 +20,7 @@ function fakeFirebase() {
   };
 }
 const ok = { status: 'COMPLETED', paidAmount: 500, transactionId: 'TX12345', parsed: { orderId: 'dep1' } };
-const run = (fb, verifyResult = ok) => finalizeMoynaPayTransaction({ fb, env: {}, txnDocId: 'dep1', verifyResult });
+const run = (fb, verifyResult = ok) => finalizeEmonPayTransaction({ fb, env: {}, txnDocId: 'dep1', verifyResult });
 
 test('credits once even when called twice', async () => {
   const fb = fakeFirebase();

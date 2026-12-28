@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import { uploadToCloudinary } from '../../services/cloudinaryService';
 import type { DepositMethodConfig } from '../../types/store';
-import { subscribeMoynaPayDeposit } from '../../services/realtimeCmsService';
-import type { MoynaPayDepositConfig } from '../../utils/moynapayDeposit';
-import { MoynaPayDepositRow } from './MoynaPayDepositRow';
+import { subscribeEmonPayDeposit } from '../../services/realtimeCmsService';
+import type { EmonPayDepositConfig } from '../../utils/emonpayDeposit';
+import { EmonPayDepositRow } from './EmonPayDepositRow';
 import { validateDepositMethodInput } from '../../utils/paymentGatewayUtils';
 
 interface AdminDepositMethodsSectionProps {
@@ -57,8 +57,8 @@ export function AdminDepositMethodsSection({
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [modalErr, setModalErr] = useState<string | null>(null);
 
-  const [moynapay, setMoynapay] = useState<MoynaPayDepositConfig | null>(null);
-  useEffect(() => subscribeMoynaPayDeposit(setMoynapay), []);
+  const [emonpay, setEmonpay] = useState<EmonPayDepositConfig | null>(null);
+  useEffect(() => subscribeEmonPayDeposit(setEmonpay), []);
 
   useEffect(() => {
     setMethods(depositMethods);
@@ -200,8 +200,8 @@ export function AdminDepositMethodsSection({
     }
   };
 
-  // Position of the MoynaPay row among the manual methods
-  const moynapayIndex = methods.filter((m) => m.order < (moynapay?.order ?? 0)).length;
+  // Position of the EmonPay row among the manual methods
+  const emonpayIndex = methods.filter((m) => m.order < (emonpay?.order ?? 0)).length;
 
   return (
     <div className="space-y-6">
@@ -252,7 +252,7 @@ export function AdminDepositMethodsSection({
             <tbody className="divide-y divide-slate-800 text-sm text-slate-300">
               {methods.map((method, idx) => (
                 <Fragment key={method.id}>
-                {idx === moynapayIndex && <MoynaPayDepositRow config={moynapay} />}
+                {idx === emonpayIndex && <EmonPayDepositRow config={emonpay} />}
                 <tr className="hover:bg-slate-800/50 transition-colors">
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-3">
@@ -347,7 +347,7 @@ export function AdminDepositMethodsSection({
                   </td>
                 </tr>
               )}
-              {moynapayIndex >= methods.length && <MoynaPayDepositRow config={moynapay} />}
+              {emonpayIndex >= methods.length && <EmonPayDepositRow config={emonpay} />}
             </tbody>
           </table>
         </div>

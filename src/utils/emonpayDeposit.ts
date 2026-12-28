@@ -1,4 +1,4 @@
-export interface MoynaPayDepositConfig {
+export interface EmonPayDepositConfig {
   enabled: boolean;
   minAmount: number;
   maxAmount: number;
@@ -8,19 +8,19 @@ export interface MoynaPayDepositConfig {
   order: number;
 }
 
-export const MOYNAPAY_DEPOSIT_DEFAULTS: MoynaPayDepositConfig = {
+export const EMONPAY_DEPOSIT_DEFAULTS: EmonPayDepositConfig = {
   enabled: false,
   minAmount: 100,
   maxAmount: 50000,
   logoUrl: '',
-  displayName: 'MoynaPay',
+  displayName: 'EmonPay',
   shortDescription: 'Instant bKash, Nagad, Rocket & Cards',
   order: 0,
 };
 
-export function normalizeMoynaPayDeposit(raw: unknown): MoynaPayDepositConfig {
-  const d = (raw ?? {}) as Partial<Record<keyof MoynaPayDepositConfig, unknown>>;
-  const def = MOYNAPAY_DEPOSIT_DEFAULTS;
+export function normalizeEmonPayDeposit(raw: unknown): EmonPayDepositConfig {
+  const d = (raw ?? {}) as Partial<Record<keyof EmonPayDepositConfig, unknown>>;
+  const def = EMONPAY_DEPOSIT_DEFAULTS;
   const whole = (v: unknown, fallback: number) =>
     Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 500000 ? (v as number) : fallback;
   const text = (v: unknown, fallback: string) =>
@@ -36,7 +36,7 @@ export function normalizeMoynaPayDeposit(raw: unknown): MoynaPayDepositConfig {
   };
 }
 
-export function validateMoynaPayDepositConfig(c: MoynaPayDepositConfig): string | null {
+export function validateEmonPayDepositConfig(c: EmonPayDepositConfig): string | null {
   if (!c.displayName.trim()) return 'Display name is required.';
   if (!Number.isInteger(c.minAmount) || c.minAmount < 1) return 'Minimum must be a whole amount of at least 1.';
   if (!Number.isInteger(c.maxAmount) || c.maxAmount < c.minAmount || c.maxAmount > 500000)

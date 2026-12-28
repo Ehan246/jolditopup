@@ -781,10 +781,10 @@ test('RTDB settings/paymentGateways array normalization & validation keep array 
   assert.equal(site.paymentGateways?.sslcommerzStoreId, 'joldistore');
 });
 
-test('MoynaPay payment option renders in CheckoutView, AdminPaymentGatewaySection toggle, PaymentSuccessView, and AdminPaymentTransactionsSection', async () => {
-  assert.equal(formatPaymentMethodLabel('moynapay'), 'MoynaPay (Auto)');
-  assert.equal(validateSenderSubmission('moynapay', '').valid, true);
-  assert.equal(validatePayment('moynapay', 500, 0, '', '').valid, true);
+test('EmonPay payment option renders in CheckoutView, AdminPaymentGatewaySection toggle, PaymentSuccessView, and AdminPaymentTransactionsSection', async () => {
+  assert.equal(formatPaymentMethodLabel('emonpay'), 'EmonPay (Auto)');
+  assert.equal(validateSenderSubmission('emonpay', '').valid, true);
+  assert.equal(validatePayment('emonpay', 500, 0, '', '').valid, true);
 
   const { PaymentSuccessView } = await import('../components/PaymentSuccessView');
   const { AdminPaymentTransactionsSection } = await import(
@@ -816,7 +816,7 @@ test('MoynaPay payment option renders in CheckoutView, AdminPaymentGatewaySectio
     },
   ];
 
-  const checkoutWithMoynaPayHtml = renderToStaticMarkup(
+  const checkoutWithEmonPayHtml = renderToStaticMarkup(
     React.createElement(CheckoutView, {
       cart: sampleCart,
       user: SAMPLE_USER,
@@ -825,7 +825,7 @@ test('MoynaPay payment option renders in CheckoutView, AdminPaymentGatewaySectio
       paymentMethods: testPaymentMethods,
       automatedGateways: {
         ...DEFAULT_SITE_SETTINGS.paymentGateways!,
-        moynapayEnabled: true,
+        emonpayEnabled: true,
       },
       initialStep: 3,
       initialBilling: {
@@ -834,7 +834,7 @@ test('MoynaPay payment option renders in CheckoutView, AdminPaymentGatewaySectio
         phone: '01712345678',
         address: 'Dhaka',
       },
-      initialPaymentMethod: 'moynapay',
+      initialPaymentMethod: 'emonpay',
       onBackToCart: () => {},
       onBackToStore: () => {},
       onGoToOrders: () => {},
@@ -843,25 +843,25 @@ test('MoynaPay payment option renders in CheckoutView, AdminPaymentGatewaySectio
       onOrdersPlaced: () => {},
     })
   );
-  assert.match(checkoutWithMoynaPayHtml, /data-testid="payment-option-moynapay"/);
-  assert.match(checkoutWithMoynaPayHtml, /data-testid="moynapay-payment-panel"/);
-  assert.match(checkoutWithMoynaPayHtml, /Pay 820 BDT with MoynaPay/);
-  assert.doesNotMatch(checkoutWithMoynaPayHtml, /data-testid="sender-number-step"/);
+  assert.match(checkoutWithEmonPayHtml, /data-testid="payment-option-emonpay"/);
+  assert.match(checkoutWithEmonPayHtml, /data-testid="emonpay-payment-panel"/);
+  assert.match(checkoutWithEmonPayHtml, /Pay 820 BDT with EmonPay/);
+  assert.doesNotMatch(checkoutWithEmonPayHtml, /data-testid="sender-number-step"/);
 
   const gatewayAdminHtml = renderToStaticMarkup(
     React.createElement(AdminPaymentGatewaySection, {
       paymentMethods: testPaymentMethods,
       paymentGateways: {
         ...DEFAULT_SITE_SETTINGS.paymentGateways!,
-        moynapayEnabled: true,
+        emonpayEnabled: true,
       },
       onSavePaymentMethods: async () => {},
       onSavePaymentGateways: async () => {},
     })
   );
-  assert.match(gatewayAdminHtml, /MoynaPay Automatic Gateway/);
-  assert.match(gatewayAdminHtml, /data-testid="moynapay-admin-toggle"/);
-  assert.match(gatewayAdminHtml, /\/api\/moynapay\/webhook/);
+  assert.match(gatewayAdminHtml, /EmonPay Automatic Gateway/);
+  assert.match(gatewayAdminHtml, /data-testid="emonpay-admin-toggle"/);
+  assert.match(gatewayAdminHtml, /\/api\/emonpay\/webhook/);
 
   const paymentSuccessMissingHtml = renderToStaticMarkup(
     React.createElement(PaymentSuccessView, {
@@ -886,8 +886,8 @@ test('MoynaPay payment option renders in CheckoutView, AdminPaymentGatewaySectio
           userId: 'u_1',
           userEmail: 'rehan@example.com',
           customerName: 'Rehan',
-          gateway: 'moynapay',
-          paymentMethod: 'moynapay',
+          gateway: 'emonpay',
+          paymentMethod: 'emonpay',
           amountBdt: 395,
           paidAmount: 395,
           paymentTxnId: 'MP-TX-9911',

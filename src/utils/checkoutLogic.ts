@@ -536,7 +536,7 @@ export function validateSenderSubmission(
   senderNumber: string,
   gatewayType?: PaymentGatewayType
 ): { valid: boolean; error?: string } {
-  if (!methodId || methodId === 'wallet' || methodId === 'moynapay') {
+  if (!methodId || methodId === 'wallet' || methodId === 'emonpay') {
     return { valid: true };
   }
   const clean = senderNumber.trim().replace(/[\s-]/g, '');
@@ -604,6 +604,8 @@ export function formatPaymentMethodLabel(
       return 'Wallet';
     case 'moynapay':
       return 'MoynaPay (Auto)';
+    case 'emonpay':
+      return 'EmonPay (Auto)';
     case 'bkash':
     case 'bkash-personal':
       return 'bKash Personal';

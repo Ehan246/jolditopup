@@ -1,27 +1,27 @@
 import { useState } from 'react';
 import { Zap } from 'lucide-react';
 import { uploadToCloudinary } from '../../services/cloudinaryService';
-import { saveMoynaPayDeposit } from '../../services/realtimeCmsService';
+import { saveEmonPayDeposit } from '../../services/realtimeCmsService';
 import { formatBdt } from '../../utils/orderLogic';
 import {
-  validateMoynaPayDepositConfig,
-  type MoynaPayDepositConfig,
-} from '../../utils/moynapayDeposit';
+  validateEmonPayDepositConfig,
+  type EmonPayDepositConfig,
+} from '../../utils/emonpayDeposit';
 
 const inputClass =
   'mt-1 w-full px-3 py-2 text-sm bg-slate-950 border border-slate-700 rounded-lg text-white';
 const buttonClass =
   'px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer';
 
-export function MoynaPayDepositRow({ config }: { config: MoynaPayDepositConfig | null }) {
-  const [form, setForm] = useState<MoynaPayDepositConfig | null>(null);
+export function EmonPayDepositRow({ config }: { config: EmonPayDepositConfig | null }) {
+  const [form, setForm] = useState<EmonPayDepositConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!config) {
     return (
       <tr>
-        <td className="py-4 px-6 text-slate-400" colSpan={6}>Loading MoynaPay...</td>
+        <td className="py-4 px-6 text-slate-400" colSpan={6}>Loading EmonPay...</td>
       </tr>
     );
   }
@@ -32,25 +32,25 @@ export function MoynaPayDepositRow({ config }: { config: MoynaPayDepositConfig |
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update MoynaPay.');
+      setError(err instanceof Error ? err.message : 'Unable to update EmonPay.');
     } finally {
       setBusy(false);
     }
   };
 
-  const set = (changes: Partial<MoynaPayDepositConfig>) =>
+  const set = (changes: Partial<EmonPayDepositConfig>) =>
     setForm((prev) => (prev ? { ...prev, ...changes } : prev));
 
   const save = () => {
     if (!form) return;
-    const invalid = validateMoynaPayDepositConfig(form);
+    const invalid = validateEmonPayDepositConfig(form);
     if (invalid) {
       setError(invalid);
       return;
     }
     void run(async () => {
       const { enabled: _enabled, ...fields } = form;
-      await saveMoynaPayDeposit({
+      await saveEmonPayDeposit({
         ...fields,
         displayName: fields.displayName.trim().slice(0, 60),
         shortDescription: fields.shortDescription.trim().slice(0, 140),
@@ -62,7 +62,7 @@ export function MoynaPayDepositRow({ config }: { config: MoynaPayDepositConfig |
 
   return (
     <>
-      <tr data-testid="moynapay-deposit-row" className="bg-cyan-950/20">
+      <tr data-testid="emonpay-deposit-row" className="bg-cyan-950/20">
         <td className="py-4 px-6">
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-400">{config.order}</span>
@@ -88,7 +88,7 @@ export function MoynaPayDepositRow({ config }: { config: MoynaPayDepositConfig |
         </td>
         <td className="py-4 px-6 text-right whitespace-nowrap space-x-2">
           <button type="button" disabled={busy} className={buttonClass}
-            onClick={() => void run(() => saveMoynaPayDeposit({ enabled: !config.enabled }))}>
+            onClick={() => void run(() => saveEmonPayDeposit({ enabled: !config.enabled }))}>
             {config.enabled ? 'Disable' : 'Enable'}
           </button>
           <button type="button" disabled={busy} className={buttonClass}
@@ -140,7 +140,7 @@ export function MoynaPayDepositRow({ config }: { config: MoynaPayDepositConfig |
                 </label>
                 <div className="md:col-span-3">
                   <button type="button" disabled={busy} className={buttonClass} onClick={save}>
-                    {busy ? 'Please wait...' : 'Save MoynaPay Settings'}
+                    {busy ? 'Please wait...' : 'Save EmonPay Settings'}
                   </button>
                 </div>
               </div>

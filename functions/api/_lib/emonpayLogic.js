@@ -1,6 +1,6 @@
-// Pure, Workers-compatible logic for MoynaPay checkout, pricing, coupon validation, and webhook verification.
+// Pure, Workers-compatible logic for EmonPay checkout, pricing, coupon validation, and webhook verification.
 
-export const MOYNAPAY_BASE_URL = 'https://pay.moynapay.cv';
+export const EMONPAY_BASE_URL = 'https://pay.emonpay.xyz';
 
 // Fallback package prices aligned with src/data/catalog.ts in case RTDB/Firestore catalog has not been seeded yet.
 export const DEFAULT_CATALOG_PRICES = {
@@ -625,7 +625,7 @@ export function allocateDiscountAcrossLines(pricedLines, totalDiscountBdt) {
   return lines;
 }
 
-export function buildMoynaPayCreatePayload({
+export function buildEmonPayCreatePayload({
   cusName,
   cusEmail,
   amount,
@@ -641,7 +641,7 @@ export function buildMoynaPayCreatePayload({
     amount: Math.round(Number(amount)),
     success_url: `${cleanOrigin}/payment/success?orderId=${cleanOrderId}${type === 'deposit' ? '&type=deposit' : ''}`,
     cancel_url: `${cleanOrigin}/${type === 'deposit' ? 'wallet' : 'checkout'}`,
-    webhook_url: `${cleanOrigin}/api/moynapay/webhook`,
+    webhook_url: `${cleanOrigin}/api/emonpay/webhook`,
     metadata: {
       order_id: orderId,
       ...(type === 'deposit' ? { type } : {}),
@@ -707,7 +707,7 @@ export function extractVerifyFields(raw) {
   );
 
   const paymentMethodLabel = sanitizeText(
-    nested.payment_method ?? nested.paymentMethod ?? root.payment_method ?? 'moynapay',
+    nested.payment_method ?? nested.paymentMethod ?? root.payment_method ?? 'emonpay',
     64
   );
 
@@ -720,7 +720,7 @@ export function extractVerifyFields(raw) {
   };
 }
 
-export function validateMoynaPayVerifyResult(
+export function validateEmonPayVerifyResult(
   rawVerifyResponse,
   { expectedAmount, expectedOrderId } = {}
 ) {
@@ -736,7 +736,7 @@ export function validateMoynaPayVerifyResult(
     };
   }
 
-  if (expectedOrderId && parsed.orderId && parsed.orderId !== expectedOrderId) {
+  if (expectedOrderId && parsed.orderId !== expectedOrderId) {
     return {
       ok: false,
       reason: 'ORDER_ID_MISMATCH',

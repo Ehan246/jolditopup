@@ -18,7 +18,7 @@ interface PaymentSuccessViewProps {
   user: User | null;
   authLoading: boolean;
   paymentMethods?: PaymentMethodConfig[];
-  onPaymentVerified: (verifiedOrders: OrderRecord[], result: VerifiedMoynaPayResponse) => void;
+  onPaymentVerified: (verifiedOrders: OrderRecord[], result: VerifiedEmonPayResponse) => void;
   onGoToWallet?: () => void;
   onRequestSignIn: (notice?: string) => void;
   onGoToOrders: () => void;
@@ -26,7 +26,7 @@ interface PaymentSuccessViewProps {
   onContinueShopping: () => void;
 }
 
-export interface VerifiedMoynaPayResponse {
+export interface VerifiedEmonPayResponse {
   type?: 'order' | 'deposit';
   ok?: boolean;
   verified?: boolean;
@@ -92,7 +92,7 @@ export function PaymentSuccessView({
 
   const [verifying, setVerifying] = useState<boolean>(false);
   const [verifiedData, setVerifiedData] =
-    useState<VerifiedMoynaPayResponse | null>(null);
+    useState<VerifiedEmonPayResponse | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [attemptCounter, setAttemptCounter] = useState<number>(0);
   const lastVerifiedKeyRef = useRef<string | null>(null);
@@ -115,7 +115,7 @@ export function PaymentSuccessView({
     void (async () => {
       try {
         const idToken = await user.getIdToken();
-        const res = await fetch('/api/moynapay/verify', {
+        const res = await fetch('/api/emonpay/verify', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -129,7 +129,7 @@ export function PaymentSuccessView({
 
         const payload = (await res
           .json()
-          .catch(() => ({}))) as VerifiedMoynaPayResponse;
+          .catch(() => ({}))) as VerifiedEmonPayResponse;
 
         if (cancelled) return;
 
@@ -150,7 +150,7 @@ export function PaymentSuccessView({
         setVerifyError(
           err instanceof Error
             ? err.message
-            : 'Unable to verify MoynaPay transaction right now.'
+            : 'Unable to verify EmonPay transaction right now.'
         );
       } finally {
         if (!cancelled) {
@@ -185,7 +185,7 @@ export function PaymentSuccessView({
           Missing Payment Reference
         </h1>
         <p className="text-sm text-slate-300">
-          No MoynaPay order or transaction ID was included in this redirect URL.
+          No EmonPay order or transaction ID was included in this redirect URL.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
@@ -210,7 +210,7 @@ export function PaymentSuccessView({
   if (authLoading || verifying) {
     return (
       <section
-        aria-label="Verifying MoynaPay payment"
+        aria-label="Verifying EmonPay payment"
         data-testid="payment-success-verifying"
         role="status"
         aria-live="polite"
@@ -221,10 +221,10 @@ export function PaymentSuccessView({
         </div>
         <div className="space-y-1.5">
           <h1 className="font-display text-xl font-bold text-white">
-            Verifying MoynaPay Payment...
+            Verifying EmonPay Payment...
           </h1>
           <p className="text-sm text-slate-300">
-            Confirming your payment status directly with MoynaPay. Please keep this page open.
+            Confirming your payment status directly with EmonPay. Please keep this page open.
           </p>
         </div>
         {(initialParams.orderId || initialParams.transactionId) && (
@@ -242,7 +242,7 @@ export function PaymentSuccessView({
   if (!user) {
     return (
       <section
-        aria-label="Sign in to verify MoynaPay payment"
+        aria-label="Sign in to verify EmonPay payment"
         data-testid="payment-success-auth-required"
         className="max-w-lg mx-auto my-8 bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark rounded-2xl p-8 text-center space-y-4 text-slate-100 shadow-2xl"
       >
@@ -254,14 +254,14 @@ export function PaymentSuccessView({
             Sign in to verify your payment
           </h1>
           <p className="text-sm text-slate-300">
-            For account security, sign in with the account used at checkout so we can verify your MoynaPay transaction.
+            For account security, sign in with the account used at checkout so we can verify your EmonPay transaction.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={() =>
-              onRequestSignIn('Sign in to confirm your MoynaPay payment.')
+              onRequestSignIn('Sign in to confirm your EmonPay payment.')
             }
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold rounded-xl cursor-pointer"
           >
@@ -295,7 +295,7 @@ export function PaymentSuccessView({
             Payment Not Confirmed Yet
           </h1>
           <p className="text-sm text-rose-200">
-            {verifyError || 'MoynaPay verification did not confirm completion.'}
+            {verifyError || 'EmonPay verification did not confirm completion.'}
           </p>
         </div>
         <div className="p-3 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] text-xs font-mono-tabular text-slate-400 space-y-1">
@@ -362,7 +362,7 @@ export function PaymentSuccessView({
 
   return (
     <section
-      aria-label="MoynaPay payment verified"
+      aria-label="EmonPay payment verified"
       data-testid="payment-success-verified"
       className="max-w-2xl mx-auto my-6 bg-[var(--card-bg-dark)] border border-emerald-500/35 glass-card-dark rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl text-slate-100"
     >
@@ -374,7 +374,7 @@ export function PaymentSuccessView({
           Payment Verified &amp; Order Confirmed!
         </h1>
         <p className="text-sm text-slate-300 max-w-md mx-auto">
-          Your MoynaPay payment has been verified automatically and your order is now queued for top-up delivery.
+          Your EmonPay payment has been verified automatically and your order is now queued for top-up delivery.
         </p>
       </div>
 
@@ -388,11 +388,11 @@ export function PaymentSuccessView({
         <div>
           <dt className="text-slate-400">Payment Gateway</dt>
           <dd className="mt-0.5 font-semibold text-cyan-300">
-            {formatPaymentMethodLabel('moynapay', paymentMethods)}
+            {formatPaymentMethodLabel('emonpay', paymentMethods)}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-400">MoynaPay Txn ID</dt>
+          <dt className="text-slate-400">EmonPay Txn ID</dt>
           <dd className="mt-0.5 font-mono-tabular font-semibold text-slate-200 break-all">
             {verifiedData.transactionId || initialParams.transactionId || 'Verified'}
           </dd>

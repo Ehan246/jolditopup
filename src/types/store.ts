@@ -14,6 +14,7 @@ export type InputKind = 'uid' | 'uid_zone' | 'phone' | 'email';
 
 export type PaymentMethodId =
   | 'wallet'
+  | 'emonpay'
   | 'moynapay'
   | 'bkash'
   | 'bkash-personal'
@@ -193,7 +194,7 @@ export interface SupportSettings {
 }
 
 export interface AutomatedGatewaySettings {
-  moynapayEnabled: boolean;
+  emonpayEnabled: boolean;
   sslcommerzEnabled: boolean;
   sslcommerzSandbox: boolean;
   sslcommerzStoreId: string;

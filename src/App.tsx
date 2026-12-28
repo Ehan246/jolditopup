@@ -1577,13 +1577,13 @@ export default function App() {
               }
               showStoreToast(
                 'success',
-                'MoynaPay payment verified! Your order is now being processed.'
+                'EmonPay payment verified! Your order is now being processed.'
               );
             }}
             onRequestSignIn={(notice) =>
               handleSignIn(
                 'login',
-                notice || 'Please sign in to verify your MoynaPay payment.'
+                notice || 'Please sign in to verify your EmonPay payment.'
               )
             }
             onGoToOrders={() => navigateView('orders')}

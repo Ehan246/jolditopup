@@ -106,7 +106,7 @@ export function AdminPaymentTransactionsSection({
             Payment Transactions
           </h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Live MoynaPay automatic gateway ledger tracked via server-verified webhooks &amp; redirects.
+            Live EmonPay automatic gateway ledger tracked via server-verified webhooks &amp; redirects.
           </p>
         </div>
 
@@ -226,7 +226,7 @@ export function AdminPaymentTransactionsSection({
             No payment transactions found
           </p>
           <p className="text-xs text-slate-400">
-            Automated MoynaPay payments from checkout and wallet deposits will appear here.
+            Automated EmonPay payments from checkout and wallet deposits will appear here.
           </p>
         </div>
       ) : (

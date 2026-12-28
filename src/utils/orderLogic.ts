@@ -90,7 +90,7 @@ export function validatePayment(
           ? 'qr'
           : 'mfs');
 
-  if (method === 'moynapay') {
+  if (method === 'emonpay') {
     return { valid: true };
   }
 

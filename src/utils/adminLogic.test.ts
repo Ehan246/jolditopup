@@ -2854,7 +2854,7 @@ test('Glass Effect theme system: normalization, CSS variables, RTDB rules, style
   assert.match(html, /Save Glass Effect/);
 });
 
-test('MoynaPay route resolution (/payment/success), Paid/Failed counts, and revenue exclusion', () => {
+test('EmonPay route resolution (/payment/success), Paid/Failed counts, and revenue exclusion', () => {
   assert.equal(
     resolveRouteViewFromUrl('/payment/success', '', '?orderId=ord_1&transactionId=tx_1'),
     'payment-success'
@@ -2879,7 +2879,7 @@ test('MoynaPay route resolution (/payment/success), Paid/Failed counts, and reve
       amountBdt: 78,
       playerUid: '111111',
       zoneId: '',
-      paymentMethod: 'moynapay',
+      paymentMethod: 'emonpay',
       senderNumber: '',
       trxId: '',
       paymentTxnId: 'MP-TXN-201',
@@ -2898,7 +2898,7 @@ test('MoynaPay route resolution (/payment/success), Paid/Failed counts, and reve
       amountBdt: 500,
       playerUid: '111111',
       zoneId: '',
-      paymentMethod: 'moynapay',
+      paymentMethod: 'emonpay',
       senderNumber: '',
       trxId: '',
       status: 'Failed',

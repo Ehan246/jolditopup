@@ -6,10 +6,10 @@ import {
   uploadBytesResumable,
 } from 'firebase/storage';
 import {
-  MOYNAPAY_DEPOSIT_DEFAULTS,
-  normalizeMoynaPayDeposit,
-  type MoynaPayDepositConfig,
-} from '../utils/moynapayDeposit';
+  EMONPAY_DEPOSIT_DEFAULTS,
+  normalizeEmonPayDeposit,
+  type EmonPayDepositConfig,
+} from '../utils/emonpayDeposit';
 import { DEFAULT_CATEGORIES, HERO_SLIDES } from '../data/catalog';
 import { rtdb, storage } from '../firebase';
 import type {
@@ -674,7 +674,7 @@ export async function savePaymentGatewaysRtdb(
   const gatewaysRef = ref(rtdb, 'settings/automatedGateways');
   try {
     const payload = {
-      moynapayEnabled: config.moynapayEnabled !== false,
+      emonpayEnabled: config.emonpayEnabled === true,
       sslcommerzEnabled: Boolean(config.sslcommerzEnabled),
       sslcommerzSandbox: Boolean(config.sslcommerzSandbox),
       sslcommerzStoreId: (config.sslcommerzStoreId || '').trim().slice(0, 80),
@@ -688,37 +688,37 @@ export async function savePaymentGatewaysRtdb(
       gatewayNotice: (config.gatewayNotice || '').trim().slice(0, 240),
       updatedAtMs: Date.now(),
     };
-    // update() so the sibling `moynapay` (wallet deposit) node is not erased
+    // update() so the sibling `emonpay` (wallet deposit) node is not erased
     await update(gatewaysRef, payload);
   } catch (error) {
     throw mapRtdbError(error, 'settings/automatedGateways');
   }
 }
 
-const MOYNAPAY_DEPOSIT_PATH = 'settings/automatedGateways/moynapay';
+const EMONPAY_DEPOSIT_PATH = 'settings/automatedGateways/emonpay';
 
-export function subscribeMoynaPayDeposit(
-  onUpdate: (config: MoynaPayDepositConfig) => void
+export function subscribeEmonPayDeposit(
+  onUpdate: (config: EmonPayDepositConfig) => void
 ): () => void {
   return onValue(
-    ref(rtdb, MOYNAPAY_DEPOSIT_PATH),
+    ref(rtdb, EMONPAY_DEPOSIT_PATH),
     (snapshot) => {
       const data = snapshot.val();
-      console.log('automatedGateways:', { moynapay: data });
-      onUpdate(normalizeMoynaPayDeposit(data));
+      console.log('automatedGateways:', { emonpay: data });
+      onUpdate(normalizeEmonPayDeposit(data));
     },
     (error) => {
-      console.warn('MoynaPay deposit setting unavailable:', error.message);
-      onUpdate(MOYNAPAY_DEPOSIT_DEFAULTS);
+      console.warn('EmonPay deposit setting unavailable:', error.message);
+      onUpdate(EMONPAY_DEPOSIT_DEFAULTS);
     }
   );
 }
 
-export async function saveMoynaPayDeposit(changes: Partial<MoynaPayDepositConfig>): Promise<void> {
+export async function saveEmonPayDeposit(changes: Partial<EmonPayDepositConfig>): Promise<void> {
   try {
-    await update(ref(rtdb, MOYNAPAY_DEPOSIT_PATH), { ...changes, updatedAtMs: Date.now() });
+    await update(ref(rtdb, EMONPAY_DEPOSIT_PATH), { ...changes, updatedAtMs: Date.now() });
   } catch (error) {
-    throw mapRtdbError(error, MOYNAPAY_DEPOSIT_PATH);
+    throw mapRtdbError(error, EMONPAY_DEPOSIT_PATH);
   }
 }
 

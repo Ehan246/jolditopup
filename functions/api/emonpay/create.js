@@ -1,10 +1,10 @@
 import { createFirebaseClients, verifyFirebaseIdToken } from '../_lib/firebase.js';
 import {
-  MOYNAPAY_BASE_URL,
+  EMONPAY_BASE_URL,
   WALLET_BALANCE_CAP_BDT,
   validateDepositAmount,
   allocateDiscountAcrossLines,
-  buildMoynaPayCreatePayload,
+  buildEmonPayCreatePayload,
   computeServerCouponDiscount,
   generateDocId,
   generateOrderNumber,
@@ -13,17 +13,17 @@ import {
   resolveServerPackageCatalog,
   sanitizeText,
   validateAndPriceCartItems,
-} from '../_lib/moynapayLogic.js';
-import { markMoynaPayFailed } from '../_lib/fulfillment.js';
+} from '../_lib/emonpayLogic.js';
+import { markEmonPayFailed } from '../_lib/fulfillment.js';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    const apiKey = String(env?.MOYNAPAY_API_KEY || '').trim();
+    const apiKey = String(env?.EMONPAY_API_KEY || '').trim();
     if (!apiKey) {
       return jsonResponse(
-        { error: 'MoynaPay API key is not configured on Cloudflare Pages.' },
+        { error: 'EmonPay API key is not configured on Cloudflare Pages.' },
         500
       );
     }
@@ -67,12 +67,12 @@ export async function onRequestPost(context) {
     }
 
     // Checkout and wallet deposit have separate switches
-    if (body.type === 'deposit' && gatewayConfig?.moynapay?.enabled !== true) {
-      return jsonResponse({ error: 'MoynaPay wallet deposit is currently disabled.' }, 403);
+    if (body.type === 'deposit' && gatewayConfig?.emonpay?.enabled !== true) {
+      return jsonResponse({ error: 'EmonPay wallet deposit is currently disabled.' }, 403);
     }
-    if (body.type !== 'deposit' && gatewayConfig?.moynapayEnabled === false) {
+    if (body.type !== 'deposit' && gatewayConfig?.emonpayEnabled !== true) {
       return jsonResponse(
-        { error: 'MoynaPay automated checkout is currently disabled by administrator.' },
+        { error: 'EmonPay automated checkout is currently disabled by administrator.' },
         403
       );
     }
@@ -96,7 +96,7 @@ export async function onRequestPost(context) {
     // Wallet deposit: no cart, amount validated server-side
     if (body.type === 'deposit') {
       return await createDeposit({
-        fb, apiKey, request, authUser, userSnap, limits: gatewayConfig?.moynapay,
+        fb, apiKey, request, authUser, userSnap, limits: gatewayConfig?.emonpay,
         rawAmount: body.amount, cusName, cusEmail,
       });
     }
@@ -187,7 +187,7 @@ export async function onRequestPost(context) {
       );
     }
 
-    // 6. Persist Pending orders + recentFeed + paymentTransactions BEFORE calling MoynaPay
+    // 6. Persist Pending orders + recentFeed + paymentTransactions BEFORE calling EmonPay
     const orderNumber = generateOrderNumber();
     const orderIds = [];
     const writes = [];
@@ -220,8 +220,8 @@ export async function onRequestPost(context) {
         billingEmail: cusEmail,
         ...(billingPhone ? { billingPhone } : {}),
         ...(billingAddress ? { billingAddress } : {}),
-        paymentMethod: 'moynapay',
-        senderNumber: 'MoynaPay Auto',
+        paymentMethod: 'emonpay',
+        senderNumber: 'EmonPay Auto',
         trxId: 'PENDING',
         paymentTxnId: '',
         status: 'Pending',
@@ -259,7 +259,7 @@ export async function onRequestPost(context) {
           userId: authUser.uid,
           customerName: cusName,
           customerEmail: cusEmail,
-          gateway: 'moynapay',
+          gateway: 'emonpay',
           amount: totalPayableBdt,
           subtotalBdt: priced.subtotalBdt,
           discountBdt,
@@ -275,9 +275,9 @@ export async function onRequestPost(context) {
 
     await fb.fsCommit(writes);
 
-    // 7. Call MoynaPay Create API
+    // 7. Call EmonPay Create API
     const reqUrl = new URL(request.url);
-    const moynaPayload = buildMoynaPayCreatePayload({
+    const emonPayload = buildEmonPayCreatePayload({
       cusName,
       cusEmail,
       amount: totalPayableBdt,
@@ -285,14 +285,14 @@ export async function onRequestPost(context) {
       origin: reqUrl.origin,
     });
 
-    const mpRes = await fetch(`${MOYNAPAY_BASE_URL}/api/payment/create`, {
+    const mpRes = await fetch(`${EMONPAY_BASE_URL}/api/payment/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'API-KEY': apiKey,
       },
-      body: JSON.stringify(moynaPayload),
+      body: JSON.stringify(emonPayload),
     });
 
     const mpBody = await mpRes.json().catch(() => ({}));
@@ -301,17 +301,17 @@ export async function onRequestPost(context) {
     ).trim();
 
     if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
-      await markMoynaPayFailed({
+      await markEmonPayFailed({
         fb,
         txnDocId: primaryOrderId,
-        reason: mpBody?.message || mpBody?.error || `MoynaPay create returned ${mpRes.status}`,
+        reason: mpBody?.message || mpBody?.error || `EmonPay create returned ${mpRes.status}`,
       });
       return jsonResponse(
         {
           error:
             mpBody?.message ||
             mpBody?.error ||
-            'Unable to initialize MoynaPay checkout session. Please try again.',
+            'Unable to initialize EmonPay checkout session. Please try again.',
         },
         502
       );
@@ -326,7 +326,7 @@ export async function onRequestPost(context) {
       payment_url: paymentUrl,
     });
   } catch (err) {
-    console.error('MoynaPay create error:', err);
+    console.error('EmonPay create error:', err);
     return jsonResponse(
       { error: err instanceof Error ? err.message : 'Internal server error creating payment.' },
       500
@@ -359,7 +359,7 @@ async function createDeposit({
         userId: authUser.uid,
         customerName: cusName,
         customerEmail: cusEmail,
-        gateway: 'moynapay',
+        gateway: 'emonpay',
         amount: check.amount,
         currency: 'BDT',
         txnId: '',
@@ -371,11 +371,11 @@ async function createDeposit({
     ),
   ]);
 
-  const mpRes = await fetch(`${MOYNAPAY_BASE_URL}/api/payment/create`, {
+  const mpRes = await fetch(`${EMONPAY_BASE_URL}/api/payment/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'API-KEY': apiKey },
     body: JSON.stringify(
-      buildMoynaPayCreatePayload({
+      buildEmonPayCreatePayload({
         cusName,
         cusEmail,
         amount: check.amount,
@@ -389,8 +389,8 @@ async function createDeposit({
   const paymentUrl = String(mpBody?.payment_url || mpBody?.data?.payment_url || '').trim();
 
   if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
-    const reason = mpBody?.message || mpBody?.error || 'Unable to start MoynaPay checkout.';
-    await markMoynaPayFailed({ fb, txnDocId: depositId, reason });
+    const reason = mpBody?.message || mpBody?.error || 'Unable to start EmonPay checkout.';
+    await markEmonPayFailed({ fb, txnDocId: depositId, reason });
     return jsonResponse({ error: reason }, 502);
   }
 

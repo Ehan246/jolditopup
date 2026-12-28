@@ -243,7 +243,7 @@ export function CheckoutView({
     [paymentMethods]
   );
 
-  const moynapayActive = automatedGateways?.moynapayEnabled !== false;
+  const emonpayActive = automatedGateways?.emonpayEnabled === true;
 
   const minOrderBdt = Math.max(1, generalSettings?.minOrderAmountBdt ?? 1);
 
@@ -311,8 +311,8 @@ export function CheckoutView({
 
   useEffect(() => {
     if (!paymentMethod) return;
-    if (paymentMethod === 'moynapay') {
-      if (!moynapayActive) {
+    if (paymentMethod === 'emonpay') {
+      if (!emonpayActive) {
         setPaymentMethod('');
       }
       return;
@@ -328,7 +328,7 @@ export function CheckoutView({
     ) {
       setPaymentMethod('');
     }
-  }, [user, isWalletInsufficient, walletGateway.active, moynapayActive, paymentMethod, dynamicGateways]);
+  }, [user, isWalletInsufficient, walletGateway.active, emonpayActive, paymentMethod, dynamicGateways]);
 
   useEffect(() => {
     if (step !== 3) return;
@@ -402,7 +402,7 @@ export function CheckoutView({
   );
 
   const senderInlineError = useMemo(() => {
-    if (!paymentMethod || paymentMethod === 'wallet' || paymentMethod === 'moynapay' || !senderTouched) return null;
+    if (!paymentMethod || paymentMethod === 'wallet' || paymentMethod === 'emonpay' || !senderTouched) return null;
     const check = validateSenderSubmission(
       paymentMethod,
       senderNumber,
@@ -412,7 +412,7 @@ export function CheckoutView({
   }, [paymentMethod, senderTouched, senderNumber, activeGateway?.type]);
 
   const trxInlineError = useMemo(() => {
-    if (!paymentMethod || paymentMethod === 'wallet' || paymentMethod === 'moynapay' || !trxTouched) return null;
+    if (!paymentMethod || paymentMethod === 'wallet' || paymentMethod === 'emonpay' || !trxTouched) return null;
     const check = validateTrxIdSubmission(trxId);
     return check.valid ? null : (check.error ?? null);
   }, [paymentMethod, trxTouched, trxId]);
@@ -422,9 +422,9 @@ export function CheckoutView({
     isBanned ||
     !paymentMethod ||
     (paymentMethod === 'wallet' && isWalletInsufficient) ||
-    (paymentMethod === 'moynapay' && (!moynapayActive || cart.items.length === 0)) ||
+    (paymentMethod === 'emonpay' && (!emonpayActive || cart.items.length === 0)) ||
     (paymentMethod !== 'wallet' &&
-      paymentMethod !== 'moynapay' &&
+      paymentMethod !== 'emonpay' &&
       (!senderSubmitted ||
         countdownSeconds <= 0 ||
         !activeGateway ||
@@ -614,7 +614,7 @@ export function CheckoutView({
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setPaymentError(null);
-    if (paymentMethod !== 'moynapay') {
+    if (paymentMethod !== 'emonpay') {
       setSenderTouched(true);
       if (paymentMethod && paymentMethod !== 'wallet' && !senderSubmitted) {
         handleSenderNumberSubmit();
@@ -667,7 +667,7 @@ export function CheckoutView({
       return;
     }
 
-    if (paymentMethod !== 'wallet' && paymentMethod !== 'moynapay' && countdownSeconds <= 0) {
+    if (paymentMethod !== 'wallet' && paymentMethod !== 'emonpay' && countdownSeconds <= 0) {
       const msg =
         'Payment session timer expired. Restart the 60-minute timer before submitting.';
       setPaymentError(msg);
@@ -707,9 +707,9 @@ export function CheckoutView({
       return;
     }
 
-    if (paymentMethod === 'moynapay') {
-      if (!moynapayActive) {
-        const msg = 'MoynaPay automated gateway is currently disabled.';
+    if (paymentMethod === 'emonpay') {
+      if (!emonpayActive) {
+        const msg = 'EmonPay automated gateway is currently disabled.';
         setPaymentError(msg);
         notifyUser('error', msg);
         return;
@@ -723,7 +723,7 @@ export function CheckoutView({
           address: billing.address.trim(),
         };
         const idToken = await user.getIdToken();
-        const res = await fetch('/api/moynapay/create', {
+        const res = await fetch('/api/emonpay/create', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -742,18 +742,18 @@ export function CheckoutView({
         };
         if (!res.ok || !data.payment_url) {
           throw new Error(
-            data.error || 'Unable to create MoynaPay checkout session.'
+            data.error || 'Unable to create EmonPay checkout session.'
           );
         }
         if (!data.payment_url.startsWith('https://')) {
-          throw new Error('Invalid MoynaPay checkout redirect URL.');
+          throw new Error('Invalid EmonPay checkout redirect URL.');
         }
         window.location.href = data.payment_url;
       } catch (err) {
         const msg =
           err instanceof Error && err.message.trim()
             ? err.message
-            : 'Unable to initiate MoynaPay payment right now.';
+            : 'Unable to initiate EmonPay payment right now.';
         setPaymentError(msg);
         notifyUser('error', msg);
       } finally {
@@ -1641,22 +1641,22 @@ export function CheckoutView({
                   data-testid="checkout-payment-grid"
                   className="grid grid-cols-2 md:grid-cols-3 gap-3"
                 >
-                  {gatewayFilter === 'all' && moynapayActive && (
+                  {gatewayFilter === 'all' && emonpayActive && (
                     <button
                       type="button"
                       disabled={submitting}
-                      aria-pressed={paymentMethod === 'moynapay'}
-                      data-testid="payment-option-moynapay"
+                      aria-pressed={paymentMethod === 'emonpay'}
+                      data-testid="payment-option-emonpay"
                       onClick={() => {
                         setPaymentError(null);
-                        setPaymentMethod('moynapay');
+                        setPaymentMethod('emonpay');
                         setSenderSubmitted(false);
                         setTrxSubmitted(false);
                         setSenderTouched(false);
                         setTrxTouched(false);
                       }}
                       className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between gap-3 cursor-pointer ${
-                        paymentMethod === 'moynapay'
+                        paymentMethod === 'emonpay'
                           ? 'border-[var(--primary-border)] bg-[var(--primary-color)]/20 text-white ring-2 ring-[var(--primary-color)] shadow-lg shadow-[var(--primary-dark)]/40'
                           : 'border-[var(--card-border-dark)] bg-[var(--page-bg-dark)] text-slate-300 hover:border-slate-600'
                       }`}
@@ -1667,10 +1667,10 @@ export function CheckoutView({
                             <Zap className="w-4 h-4" aria-hidden="true" />
                           </span>
                           <span className="text-xs sm:text-sm font-semibold truncate">
-                            MoynaPay
+                            EmonPay
                           </span>
                         </div>
-                        {paymentMethod === 'moynapay' && (
+                        {paymentMethod === 'emonpay' && (
                           <span className="w-5 h-5 rounded-full bg-[var(--primary-color)] text-white inline-flex items-center justify-center shrink-0">
                             <Check className="w-3 h-3" aria-hidden="true" />
                           </span>
@@ -1682,7 +1682,7 @@ export function CheckoutView({
                           Instant Auto Verify
                         </span>
                         <p className="text-[11px] text-slate-400 line-clamp-2 break-words leading-snug">
-                          bKash, Nagad, Rocket &amp; Cards via MoynaPay
+                          bKash, Nagad, Rocket &amp; Cards via EmonPay
                         </p>
                       </div>
                     </button>
@@ -1851,22 +1851,22 @@ export function CheckoutView({
                 </div>
               )}
 
-              {paymentMethod === 'moynapay' && (
+              {paymentMethod === 'emonpay' && (
                 <div
-                  data-testid="moynapay-payment-panel"
+                  data-testid="emonpay-payment-panel"
                   className="p-4 sm:p-5 rounded-xl bg-[var(--page-bg-dark)] border border-cyan-500/40 space-y-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-display text-sm font-bold text-white">
                       <ShieldCheck className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                      <span>MoynaPay Automated Gateway</span>
+                      <span>EmonPay Automated Gateway</span>
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[11px] font-semibold">
                       Auto Verified
                     </span>
                   </div>
                   <p className="text-slate-300 leading-relaxed">
-                    Click <strong className="text-white">Pay {totals.totalBdt.toLocaleString('en-US')} BDT with MoynaPay</strong> below to open the secure MoynaPay checkout page (supports bKash, Nagad, Rocket, Upay &amp; cards). No manual TrxID submission is required.
+                    Click <strong className="text-white">Pay {totals.totalBdt.toLocaleString('en-US')} BDT with EmonPay</strong> below to open the secure EmonPay checkout page (supports bKash, Nagad, Rocket, Upay &amp; cards). No manual TrxID submission is required.
                   </p>
                   <p className="text-slate-400 font-mono-tabular">
                     Payable Total:{' '}
@@ -1917,7 +1917,7 @@ export function CheckoutView({
                 </div>
               )}
 
-              {activeGateway && paymentMethod !== 'moynapay' && !senderSubmitted && (
+              {activeGateway && paymentMethod !== 'emonpay' && !senderSubmitted && (
                 <div
                   data-testid="sender-number-step"
                   className="p-4 sm:p-5 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] space-y-4"
@@ -2007,7 +2007,7 @@ export function CheckoutView({
                 </div>
               )}
 
-              {activeGateway && paymentMethod !== 'moynapay' && senderSubmitted && (
+              {activeGateway && paymentMethod !== 'emonpay' && senderSubmitted && (
                 <div
                   data-testid="payment-instruction-page"
                   className="p-4 sm:p-5 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] space-y-4"
@@ -2325,8 +2325,8 @@ export function CheckoutView({
                           aria-hidden="true"
                         />
                         <span>
-                          {paymentMethod === 'moynapay'
-                            ? 'Connecting to MoynaPay...'
+                          {paymentMethod === 'emonpay'
+                            ? 'Connecting to EmonPay...'
                             : 'Processing Payment...'}
                         </span>
                       </>
@@ -2334,8 +2334,8 @@ export function CheckoutView({
                       <>
                         <CreditCard className="w-4 h-4" aria-hidden="true" />
                         <span>
-                          {paymentMethod === 'moynapay'
-                            ? `Pay ${totals.totalBdt.toLocaleString('en-US')} BDT with MoynaPay`
+                          {paymentMethod === 'emonpay'
+                            ? `Pay ${totals.totalBdt.toLocaleString('en-US')} BDT with EmonPay`
                             : `Pay ${totals.totalBdt.toLocaleString('en-US')} BDT`}
                         </span>
                       </>

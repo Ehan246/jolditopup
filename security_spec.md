@@ -12,7 +12,7 @@
 9. Payment gateway API secrets stored at `/adminSecrets/{secretId}` are readable and writable exclusively by verified admins (`isAdmin()`). Public visitors receive only non-secret gateway flags and merchant display identifiers via RTDB `settings/paymentGateways`.
 10. Every `UserCart` document at `/carts/{userId}` belongs strictly to `userId == request.auth.uid`, caps `items` at `<= 25` map entries, limits `couponCode` to `<= 32` characters, and enforces `updatedAt == request.time`.
 11. `paymentTransactions/{txnId}` is server-written (`allow write: if false` for clients) and readable only by admins or the owning user (`resource.data.userId == request.auth.uid`). `paymentWebhooks/{webhookId}` denies all client reads and writes (`allow read, write: if false`) and serves strictly as a server-side idempotency ledger.
-12. `TopupOrder` supports statuses `Pending`, `Paid`, `Processing`, `Completed`, `Failed`, `Cancelled`, plus optional server-verified `paymentTxnId`, `paidAmount`, `paidAt`. Client-originated order creation blocks `paymentMethod == 'moynapay'` and `status != 'Pending'` so only verified Cloudflare Functions (via Service Account) may create and confirm MoynaPay orders.
+12. `TopupOrder` supports statuses `Pending`, `Paid`, `Processing`, `Completed`, `Failed`, `Cancelled`, plus optional server-verified `paymentTxnId`, `paidAmount`, `paidAt`. Client-originated order creation blocks `paymentMethod == 'emonpay'` and `status != 'Pending'` so only verified Cloudflare Functions (via Service Account) may create and confirm EmonPay orders.
 
 ## 2. The "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. **Identity Spoof on Order**: Authenticated user A creates `/orders/ord_1` with `userId: "user_B"`.

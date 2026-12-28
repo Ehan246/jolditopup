@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { subscribeDepositMethods, subscribeMoynaPayDeposit } from '../services/realtimeCmsService';
+import { subscribeDepositMethods, subscribeEmonPayDeposit } from '../services/realtimeCmsService';
 import { submitWalletDeposit } from '../services/storeService';
 import type {
   DepositMethodConfig,
@@ -27,7 +27,7 @@ import type {
   RefundRequest,
 } from '../types/store';
 import { formatCheckoutInstructions } from '../utils/adminLogic';
-import { MOYNAPAY_DEPOSIT_DEFAULTS, type MoynaPayDepositConfig } from '../utils/moynapayDeposit';
+import { EMONPAY_DEPOSIT_DEFAULTS, type EmonPayDepositConfig } from '../utils/emonpayDeposit';
 import { buildWalletTransactions } from '../utils/dashboardLogic';
 import { formatBdt, validateDepositInput } from '../utils/orderLogic';
 import {
@@ -146,7 +146,7 @@ export function WalletView({
     depositMethodsLoading !== undefined ? depositMethodsLoading : rtdbLoading;
 
   const activeMethods = useMemo(
-    () => getActiveSortedDepositMethods(resolvedMethods).filter((m) => m.id !== 'moynapay'),
+    () => getActiveSortedDepositMethods(resolvedMethods).filter((m) => m.id !== 'emonpay'),
     [resolvedMethods]
   );
 
@@ -165,13 +165,13 @@ export function WalletView({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [txFilter, setTxFilter] = useState<'all' | 'credit' | 'debit'>('all');
 
-  const [moynapay, setMoynapay] = useState<MoynaPayDepositConfig>(MOYNAPAY_DEPOSIT_DEFAULTS);
-  useEffect(() => subscribeMoynaPayDeposit(setMoynapay), []);
-  const moynapayActive = moynapay.enabled;
-  const isMoynaPay = moynapayActive && selectedMethodId === 'moynapay';
+  const [emonpay, setEmonpay] = useState<EmonPayDepositConfig>(EMONPAY_DEPOSIT_DEFAULTS);
+  useEffect(() => subscribeEmonPayDeposit(setEmonpay), []);
+  const emonpayActive = emonpay.enabled;
+  const isEmonPay = emonpayActive && selectedMethodId === 'emonpay';
 
   useEffect(() => {
-    if (isMoynaPay) return;
+    if (isEmonPay) return;
     if (activeMethods.length === 0) {
       if (selectedMethodId !== '') {
         setSelectedMethodId('');
@@ -182,9 +182,9 @@ export function WalletView({
     if (!stillActive) {
       setSelectedMethodId(activeMethods[0].id);
     }
-  }, [activeMethods, selectedMethodId, isMoynaPay]);
+  }, [activeMethods, selectedMethodId, isEmonPay]);
 
-  const activeMethod = isMoynaPay
+  const activeMethod = isEmonPay
     ? null
     : activeMethods.find((m) => m.id === selectedMethodId) ?? activeMethods[0] ?? null;
 
@@ -192,19 +192,19 @@ export function WalletView({
     ? resolveDepositMethodChannelType(activeMethod)
     : 'mfs';
 
-  const methodMinBdt = isMoynaPay
-    ? moynapay.minAmount
+  const methodMinBdt = isEmonPay
+    ? emonpay.minAmount
     : Math.max(1, activeMethod?.minAmount ?? generalSettings?.minWalletDepositBdt ?? 100);
   const methodMaxBdt = Math.max(
     methodMinBdt,
-    Math.min(500000, isMoynaPay ? moynapay.maxAmount : activeMethod?.maxAmount ?? 50000)
+    Math.min(500000, isEmonPay ? emonpay.maxAmount : activeMethod?.maxAmount ?? 50000)
   );
-  const moynapayAmountError =
-    isMoynaPay &&
+  const emonpayAmountError =
+    isEmonPay &&
     (!Number.isInteger(Number(amountStr)) ||
       Number(amountStr) < methodMinBdt ||
       Number(amountStr) > methodMaxBdt)
-      ? `${moynapay.displayName} accepts whole amounts from ${formatBdt(methodMinBdt)} to ${formatBdt(methodMaxBdt)}.`
+      ? `${emonpay.displayName} accepts whole amounts from ${formatBdt(methodMinBdt)} to ${formatBdt(methodMaxBdt)}.`
       : null;
 
   const allTransactions = useMemo(
@@ -259,17 +259,17 @@ export function WalletView({
       return;
     }
 
-    if (isMoynaPay) {
+    if (isEmonPay) {
       const value = Number(amountStr);
-      if (moynapayAmountError) {
-        setErrorMsg(moynapayAmountError);
-        onToast?.('error', moynapayAmountError);
+      if (emonpayAmountError) {
+        setErrorMsg(emonpayAmountError);
+        onToast?.('error', emonpayAmountError);
         return;
       }
       setSubmitting(true);
       try {
         const idToken = await user.getIdToken();
-        const response = await fetch('/api/moynapay/create', {
+        const response = await fetch('/api/emonpay/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
           body: JSON.stringify({ type: 'deposit', amount: value }),
@@ -279,11 +279,11 @@ export function WalletView({
           error?: string;
         };
         if (!response.ok || !data.payment_url) {
-          throw new Error(data.error || 'Unable to start MoynaPay payment.');
+          throw new Error(data.error || 'Unable to start EmonPay payment.');
         }
         window.location.assign(data.payment_url);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to start MoynaPay payment.';
+        const msg = err instanceof Error ? err.message : 'Unable to start EmonPay payment.';
         setErrorMsg(msg);
         onToast?.('error', msg);
         setSubmitting(false);
@@ -447,14 +447,14 @@ export function WalletView({
               </span>
               {!isLoadingMethods && (
                 <span className="text-[11px] font-mono-tabular text-slate-400">
-                  {activeMethods.length + (moynapayActive ? 1 : 0)} active
+                  {activeMethods.length + (emonpayActive ? 1 : 0)} active
                 </span>
               )}
             </div>
 
             {isLoadingMethods ? (
               <SkeletonDepositMethodGrid count={6} />
-            ) : activeMethods.length === 0 && !moynapayActive ? (
+            ) : activeMethods.length === 0 && !emonpayActive ? (
               <div className="p-4 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] text-xs text-slate-400 flex items-center gap-2.5">
                 <Info className="w-4 h-4 text-[var(--primary-light)] shrink-0" aria-hidden="true" />
                 <span>
@@ -463,40 +463,40 @@ export function WalletView({
               </div>
             ) : (
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                {moynapayActive && (
+                {emonpayActive && (
                   <button
                     type="button"
-                    aria-pressed={isMoynaPay}
-                    data-testid="deposit-method-card-moynapay"
-                    style={{ order: moynapay.order }}
+                    aria-pressed={isEmonPay}
+                    data-testid="deposit-method-card-emonpay"
+                    style={{ order: emonpay.order }}
                     onClick={() => {
-                      setSelectedMethodId('moynapay');
+                      setSelectedMethodId('emonpay');
                       setErrorMsg(null);
                     }}
                     className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
-                      isMoynaPay
+                      isEmonPay
                         ? 'theme-card-selected ring-2 ring-[var(--primary-color)] text-white'
                         : 'border-[var(--card-border-dark)] bg-[var(--page-bg-dark)] text-slate-200 hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {moynapay.logoUrl && (
+                      {emonpay.logoUrl && (
                         <img
-                          src={moynapay.logoUrl}
+                          src={emonpay.logoUrl}
                           alt=""
                           referrerPolicy="no-referrer"
                           className="w-8 h-8 object-contain rounded-lg shrink-0"
                         />
                       )}
                       <span className="text-xs sm:text-sm font-semibold text-white truncate">
-                        {moynapay.displayName}
+                        {emonpay.displayName}
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 line-clamp-2 leading-snug">
-                      {moynapay.shortDescription}
+                      {emonpay.shortDescription}
                     </p>
                     <p className="text-[11px] font-mono-tabular text-slate-400">
-                      {formatBdt(moynapay.minAmount)} – {formatBdt(moynapay.maxAmount)}
+                      {formatBdt(emonpay.minAmount)} – {formatBdt(emonpay.maxAmount)}
                     </p>
                   </button>
                 )}
@@ -667,18 +667,18 @@ export function WalletView({
               max={methodMaxBdt}
               step="1"
               required
-              disabled={submitting || (!activeMethod && !isMoynaPay)}
+              disabled={submitting || (!activeMethod && !isEmonPay)}
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] rounded-xl text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60"
             />
-            {moynapayAmountError && (
-              <p role="alert" className="mt-1.5 text-xs text-rose-300">{moynapayAmountError}</p>
+            {emonpayAmountError && (
+              <p role="alert" className="mt-1.5 text-xs text-rose-300">{emonpayAmountError}</p>
             )}
           </div>
 
           {/* 4. Sender Number & TrxID (manual methods only) */}
-          {!isMoynaPay && (
+          {!isEmonPay && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
@@ -804,10 +804,10 @@ export function WalletView({
 
           <button
             type="submit"
-            disabled={submitting || isBanned || isLoadingMethods || (!activeMethod && !isMoynaPay)}
+            disabled={submitting || isBanned || isLoadingMethods || (!activeMethod && !isEmonPay)}
             className="w-full py-3 px-4 theme-btn-primary disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold rounded-xl transition-colors cursor-pointer"
           >
-            {isMoynaPay
+            {isEmonPay
               ? submitting ? 'Redirecting...' : 'Add Money'
               : submitting ? 'Submitting Deposit...' : 'Submit Deposit'}
           </button>

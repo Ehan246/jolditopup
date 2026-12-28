@@ -116,7 +116,7 @@ service cloud.firestore {
         && (!('paymentTxnId' in data) || (data.paymentTxnId is string && data.paymentTxnId.size() <= 120))
         && (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 200000))
         && (!('paidAt' in data) || (data.paidAt is timestamp))
-        && (data.paymentMethod == 'wallet' || data.paymentMethod == 'moynapay' || (data.senderNumber.size() >= 4 && data.trxId.size() >= 4))
+        && (data.paymentMethod == 'wallet' || data.paymentMethod == 'moynapay' || data.paymentMethod == 'emonpay' || (data.senderNumber.size() >= 4 && data.trxId.size() >= 4))
         && data.status in ['Completed', 'Processing', 'Paid', 'Pending', 'Failed', 'Cancelled']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -422,6 +422,7 @@ service cloud.firestore {
         && isValidId(orderId)
         && isValidOrder(incoming(), true)
         && incoming().paymentMethod != 'moynapay'
+        && incoming().paymentMethod != 'emonpay'
         && incoming().status == 'Pending'
         && isNotBanned()
         && incoming().createdAt == request.time
@@ -438,7 +439,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(orderId);
     }
 
-    // Server-managed Automated Payment Transactions (MoynaPay)
+    // Server-managed Automated Payment Transactions (EmonPay)
     match /paymentTransactions/{txnId} {
       allow get: if isValidId(txnId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
@@ -461,6 +462,7 @@ service cloud.firestore {
         && isNotBanned()
         && incoming().status == 'Pending'
         && incoming().method != 'moynapay'
+        && incoming().method != 'emonpay'
         && incoming().createdAt == request.time;
 
       allow update: if isAdmin()

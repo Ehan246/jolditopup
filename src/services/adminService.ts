@@ -119,8 +119,8 @@ export async function fetchPaymentTransactionsAdmin(): Promise<PaymentTransactio
         userId: String(data.userId ?? ''),
         userEmail: data.userEmail ? String(data.userEmail) : undefined,
         customerName: String(data.customerName ?? ''),
-        gateway: String(data.gateway ?? 'moynapay'),
-        paymentMethod: (data.paymentMethod as PaymentMethodId) ?? 'moynapay',
+        gateway: String(data.gateway ?? 'emonpay'),
+        paymentMethod: (data.paymentMethod as PaymentMethodId) ?? 'emonpay',
         amountBdt: Number(data.amountBdt ?? data.amount ?? 0),
         paidAmount:
           typeof data.paidAmount === 'number' ? Number(data.paidAmount) : undefined,

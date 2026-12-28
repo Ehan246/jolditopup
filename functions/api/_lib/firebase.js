@@ -215,7 +215,7 @@ export async function getGoogleAccessToken(serviceAccount) {
   const claimB64 = base64UrlEncodeJson({
     iss: serviceAccount.client_email,
     scope:
-      'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.database',
+      'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',
     aud: GOOGLE_TOKEN_URL,
     iat: nowSec,
     exp: nowSec + 3600,

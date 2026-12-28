@@ -280,6 +280,53 @@ export function generateDepositNumber(seed = Date.now()): string {
   return `DP-${num}`;
 }
 
+const PLACEHOLDER_CUSTOMER_NAMES = new Set([
+  'user',
+  'gamer',
+  'customer',
+  'google user',
+  'unknown',
+  'guest',
+  'n/a',
+  'na',
+]);
+
+export function isPlaceholderCustomerName(name: string | null | undefined): boolean {
+  const trimmed = String(name ?? '').trim().toLowerCase();
+  if (!trimmed) return true;
+  return PLACEHOLDER_CUSTOMER_NAMES.has(trimmed);
+}
+
+export function isBrokenFeedAlias(alias: string | null | undefined): boolean {
+  const trimmed = String(alias ?? '').trim();
+  if (isPlaceholderCustomerName(trimmed)) return true;
+  if (trimmed.includes('*')) return true;
+  if (trimmed.length <= 2) return true;
+  return false;
+}
+
+export function resolveRealCustomerName(
+  ...candidates: Array<string | null | undefined>
+): string {
+  for (const raw of candidates) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) continue;
+    if (isPlaceholderCustomerName(trimmed)) continue;
+    if (trimmed.includes('*')) continue;
+    if (trimmed.toLowerCase() === 'us') continue;
+    return trimmed.slice(0, 80);
+  }
+  return 'Customer';
+}
+
+export function resolveFeedCustomerAlias(alias: string | null | undefined): string {
+  const trimmed = String(alias ?? '').trim();
+  if (!trimmed || isPlaceholderCustomerName(trimmed)) return 'Customer';
+  if (trimmed.includes('*') || trimmed.toLowerCase() === 'us') return 'Customer';
+  if (trimmed.length <= 24) return trimmed;
+  return `${trimmed.slice(0, 21)}...`;
+}
+
 export function maskCustomerName(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return 'Customer';

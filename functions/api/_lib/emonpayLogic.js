@@ -324,17 +324,47 @@ export function clampQuantity(qty) {
   return n;
 }
 
+const PLACEHOLDER_CUSTOMER_NAMES = new Set([
+  'user',
+  'gamer',
+  'customer',
+  'google user',
+  'unknown',
+  'guest',
+  'n/a',
+  'na',
+]);
+
+export function isPlaceholderCustomerName(rawName) {
+  const trimmed = String(rawName ?? '').trim().toLowerCase();
+  if (!trimmed) return true;
+  return PLACEHOLDER_CUSTOMER_NAMES.has(trimmed);
+}
+
+export function resolveRealCustomerName(...candidates) {
+  for (const raw of candidates) {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) continue;
+    if (isPlaceholderCustomerName(trimmed)) continue;
+    if (trimmed.includes('*')) continue;
+    if (trimmed.toLowerCase() === 'us') continue;
+    return trimmed.slice(0, 80);
+  }
+  return 'Customer';
+}
+
 export function maskCustomerName(rawName) {
   const trimmed = String(rawName ?? '').trim();
-  if (!trimmed) return 'Gamer';
-  const parts = trimmed.split(/\s+/);
-  return parts
-    .slice(0, 2)
-    .map((p) => {
-      if (p.length <= 2) return `${p[0] ?? '*'}*`;
-      return `${p.slice(0, 2)}${'*'.repeat(Math.min(4, p.length - 2))}`;
-    })
-    .join(' ');
+  if (!trimmed || isPlaceholderCustomerName(trimmed)) return 'Customer';
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    const single = parts[0];
+    return single.length <= 24 ? single : `${single.slice(0, 21)}...`;
+  }
+  const first = parts[0];
+  const lastInitial = parts[parts.length - 1][0]?.toUpperCase() ?? '';
+  const combined = lastInitial ? `${first} ${lastInitial}.` : first;
+  return combined.length <= 40 ? combined : `${first.slice(0, 34)} ${lastInitial}.`;
 }
 
 export function generateOrderNumber(seed = Date.now()) {

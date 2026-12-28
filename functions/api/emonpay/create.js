@@ -11,6 +11,7 @@ import {
   generateOrderNumber,
   jsonResponse,
   maskCustomerName,
+  resolveRealCustomerName,
   resolveServerPackageCatalog,
   sanitizeText,
   validateAndPriceCartItems,
@@ -82,7 +83,7 @@ export async function onRequestPost(context) {
     // 3. Validate billing details
     const billing = body.billing && typeof body.billing === 'object' ? body.billing : {};
     const cusName = sanitizeText(
-      billing.name || userSnap.data?.displayName || authUser.name || 'Customer',
+      resolveRealCustomerName(billing.name, userSnap.data?.displayName, authUser.name),
       80
     );
     const cusEmail = sanitizeText(

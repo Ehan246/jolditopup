@@ -13,7 +13,11 @@ import {
   formatBdt,
   generateDepositNumber,
   generateOrderNumber,
+  isBrokenFeedAlias,
+  isPlaceholderCustomerName,
   maskCustomerName,
+  resolveFeedCustomerAlias,
+  resolveRealCustomerName,
   selectLatestCompletedFeedItems,
   selectLatestFeedItems,
   validateDepositInput,
@@ -414,5 +418,32 @@ test('getEmptyUserProfile and maskCustomerName contain zero guest defaults or fa
   assert.equal(emptyProfile.walletBalance, 0);
   assert.equal(maskCustomerName('   '), 'Customer');
   assert.equal(maskCustomerName('Rehan Ahmed'), 'Rehan Ahmed');
+});
+
+test('customer name helpers detect placeholders/broken aliases and preserve real display names', () => {
+  assert.equal(isPlaceholderCustomerName('User'), true);
+  assert.equal(isPlaceholderCustomerName('Gamer'), true);
+  assert.equal(isPlaceholderCustomerName('Customer'), true);
+  assert.equal(isPlaceholderCustomerName('   '), true);
+  assert.equal(isPlaceholderCustomerName('Raisa Khan'), false);
+
+  assert.equal(isBrokenFeedAlias('User'), true);
+  assert.equal(isBrokenFeedAlias('Us'), true);
+  assert.equal(isBrokenFeedAlias('Us**'), true);
+  assert.equal(isBrokenFeedAlias('Ra*** Kh**'), true);
+  assert.equal(isBrokenFeedAlias('Raisa K.'), false);
+  assert.equal(isBrokenFeedAlias('Raisa Khan'), false);
+
+  assert.equal(
+    resolveRealCustomerName('User', '   ', 'Raisa Khan', 'Fallback'),
+    'Raisa Khan'
+  );
+  assert.equal(resolveRealCustomerName('Us**', 'Gamer', 'Customer'), 'Customer');
+
+  assert.equal(resolveFeedCustomerAlias('User'), 'Customer');
+  assert.equal(resolveFeedCustomerAlias('Us**'), 'Customer');
+  assert.equal(resolveFeedCustomerAlias('Us'), 'Customer');
+  assert.equal(resolveFeedCustomerAlias('Raisa K.'), 'Raisa K.');
+  assert.equal(resolveFeedCustomerAlias('Rehan Ahmed'), 'Rehan Ahmed');
 });
 

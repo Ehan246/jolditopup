@@ -9,6 +9,8 @@ import {
   extractVerifyFields,
   extractWebhookOrderId,
   extractWebhookTransactionId,
+  maskCustomerName,
+  resolveRealCustomerName,
   resolveServerPackageCatalog,
   summarizeVerifyPayload,
   validateAndPriceCartItems,
@@ -287,4 +289,14 @@ test('extractCreateTransactionId and summarizeVerifyPayload expose safe metadata
   assert.equal(summary.orderIdSource, 'metadata.order_id');
   assert.equal(summary.metadataFields, 'order_id');
   assert.equal(JSON.stringify(summary).includes('secret@example.com'), false);
+});
+
+test('maskCustomerName and resolveRealCustomerName avoid Us** truncation and prefer real names', () => {
+  assert.equal(resolveRealCustomerName('User', '', 'Raisa Khan'), 'Raisa Khan');
+  assert.equal(resolveRealCustomerName('', 'Gamer', 'Customer'), 'Customer');
+  assert.equal(maskCustomerName('Raisa Khan'), 'Raisa K.');
+  assert.equal(maskCustomerName('Rehan'), 'Rehan');
+  assert.equal(maskCustomerName('Al'), 'Al');
+  assert.equal(maskCustomerName('User'), 'Customer');
+  assert.equal(maskCustomerName('   '), 'Customer');
 });

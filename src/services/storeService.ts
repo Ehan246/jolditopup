@@ -56,6 +56,7 @@ import {
   computeWalletDeduction,
   generateOrderNumber,
   maskCustomerName,
+  resolveRealCustomerName,
   selectLatestFeedItems,
 } from '../utils/orderLogic';
 import {
@@ -514,7 +515,7 @@ function mapFeedSnapshotDocs(
       id: d.id,
       orderId: data.orderId ? String(data.orderId) : undefined,
       orderNumber: data.orderNumber ? String(data.orderNumber) : undefined,
-      customerAlias: String(data.customerAlias ?? 'Gamer'),
+      customerAlias: String(data.customerAlias ?? '').trim() || 'Customer',
       productTitle: String(data.productTitle ?? ''),
       packageLabel: String(data.packageLabel ?? ''),
       amountBdt: Number(data.amountBdt ?? 0),
@@ -592,10 +593,10 @@ export async function submitTopupOrder(input: PlaceOrderInput): Promise<PlaceOrd
     throw new Error('Authentication required. Please sign in to place an order.');
   }
 
-  const safeName =
-    input.customerName.trim().slice(0, 80) ||
-    input.user.displayName?.slice(0, 80) ||
-    'Customer';
+  let safeName = resolveRealCustomerName(
+    input.customerName,
+    input.user.displayName
+  );
   const cleanOrderDetails = input.orderDetails && typeof input.orderDetails === 'object'
     ? Object.fromEntries(
         Object.entries(input.orderDetails).map(([k, v]) => [k.slice(0, 40), String(v ?? '').slice(0, 300)])
@@ -621,10 +622,30 @@ export async function submitTopupOrder(input: PlaceOrderInput): Promise<PlaceOrd
     if (!userPreSnap.exists()) {
       throw new Error('User wallet profile not found. Please refresh and try again.');
     }
+    if (safeName === 'Customer') {
+      safeName = resolveRealCustomerName(
+        input.customerName,
+        input.user.displayName,
+        String(userPreSnap.data()?.displayName ?? '')
+      );
+    }
     const currentBalance = Number(userPreSnap.data()?.walletBalance ?? 0);
     console.log('Wallet payment starting. Current balance:', currentBalance);
     if (currentBalance < totalBdt) {
       throw new Error('Insufficient wallet balance');
+    }
+  } else if (safeName === 'Customer') {
+    try {
+      const userPreSnap = await getDoc(userRef);
+      if (userPreSnap.exists()) {
+        safeName = resolveRealCustomerName(
+          input.customerName,
+          input.user.displayName,
+          String(userPreSnap.data()?.displayName ?? '')
+        );
+      }
+    } catch {
+      // Non-fatal: keep resolved name
     }
   }
 
@@ -1211,10 +1232,10 @@ export async function submitCartCheckout(
 
   const uid = input.user.uid;
   const userEmail = resolveFirebaseUserEmail(input.user, auth.currentUser?.email);
-  const safeName =
-    input.customerName.trim().slice(0, 80) ||
-    input.user.displayName?.slice(0, 80) ||
-    'Customer';
+  let safeName = resolveRealCustomerName(
+    input.customerName,
+    input.user.displayName
+  );
   const safeBillingEmail = (input.billingEmail ?? '').trim().slice(0, 120);
   const safeBillingPhone = (input.billingPhone ?? '').trim().slice(0, 20);
   const safeBillingAddress = (input.billingAddress ?? '').trim().slice(0, 300);
@@ -1271,8 +1292,28 @@ export async function submitCartCheckout(
     if (!userPreSnap.exists()) {
       throw new Error('User wallet profile not found. Please refresh and try again.');
     }
+    if (safeName === 'Customer') {
+      safeName = resolveRealCustomerName(
+        input.customerName,
+        input.user.displayName,
+        String(userPreSnap.data()?.displayName ?? '')
+      );
+    }
     const currentBalance = Number(userPreSnap.data()?.walletBalance ?? 0);
     console.log('Wallet payment starting. Current balance:', currentBalance);
+  } else if (safeName === 'Customer') {
+    try {
+      const userPreSnap = await getDoc(userRef);
+      if (userPreSnap.exists()) {
+        safeName = resolveRealCustomerName(
+          input.customerName,
+          input.user.displayName,
+          String(userPreSnap.data()?.displayName ?? '')
+        );
+      }
+    } catch {
+      // Non-fatal: keep resolved name
+    }
   }
 
   try {

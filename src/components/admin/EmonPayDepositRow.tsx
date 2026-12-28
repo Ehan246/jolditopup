@@ -13,7 +13,13 @@ const inputClass =
 const buttonClass =
   'px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer';
 
-export function EmonPayDepositRow({ config }: { config: EmonPayDepositConfig | null }) {
+export function EmonPayDepositRow({
+  config,
+  brandLogoUrl,
+}: {
+  config: EmonPayDepositConfig | null;
+  brandLogoUrl?: string;
+}) {
   const [form, setForm] = useState<EmonPayDepositConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,10 +27,12 @@ export function EmonPayDepositRow({ config }: { config: EmonPayDepositConfig | n
   if (!config) {
     return (
       <tr>
-        <td className="py-4 px-6 text-slate-400" colSpan={6}>Loading EmonPay...</td>
+        <td className="py-4 px-6 text-slate-400" colSpan={6}>Loading JoldiTopUp Automatic Gateway...</td>
       </tr>
     );
   }
+
+  const displayLogoUrl = brandLogoUrl?.trim() || config.logoUrl;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -32,7 +40,7 @@ export function EmonPayDepositRow({ config }: { config: EmonPayDepositConfig | n
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update EmonPay.');
+      setError(err instanceof Error ? err.message : 'Unable to update JoldiTopUp Automatic Gateway.');
     } finally {
       setBusy(false);
     }
@@ -66,8 +74,8 @@ export function EmonPayDepositRow({ config }: { config: EmonPayDepositConfig | n
         <td className="py-4 px-6">
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-400">{config.order}</span>
-            {config.logoUrl ? (
-              <img src={config.logoUrl} alt="" referrerPolicy="no-referrer" className="w-10 h-10 object-contain rounded-lg" />
+            {displayLogoUrl ? (
+              <img src={displayLogoUrl} alt="JoldiTopUp" referrerPolicy="no-referrer" className="w-10 h-10 object-contain rounded-lg bg-white/95 p-1" />
             ) : (
               <Zap className="w-6 h-6 text-cyan-300" aria-hidden="true" />
             )}
@@ -140,7 +148,7 @@ export function EmonPayDepositRow({ config }: { config: EmonPayDepositConfig | n
                 </label>
                 <div className="md:col-span-3">
                   <button type="button" disabled={busy} className={buttonClass} onClick={save}>
-                    {busy ? 'Please wait...' : 'Save EmonPay Settings'}
+                    {busy ? 'Please wait...' : 'Save Gateway Settings'}
                   </button>
                 </div>
               </div>

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import {
   adjustUserWalletAdmin,
+  backfillRecentFeedCustomerAliasesAdmin,
   fetchAllDepositsAdmin,
   fetchAllOrdersAdmin,
   fetchAllRefundRequestsAdmin,
@@ -424,6 +425,18 @@ export function AdminPanel({
     }
     return res.fixedCount;
   }, [recoveredEmailsByUid]);
+
+  const handleFixFeedNames = useCallback(async () => {
+    const res = await backfillRecentFeedCustomerAliasesAdmin();
+    if (res.fixedCount > 0) {
+      showToast(`Updated ${res.fixedCount} recent feed name(s).`);
+    } else if (res.brokenCount === 0) {
+      showToast('All recent feed names are already up to date.');
+    } else {
+      showToast(`Checked ${res.brokenCount} feed item(s); no better names found in orders or profiles.`);
+    }
+    return res.fixedCount;
+  }, [showToast]);
 
   const handleVerifyDeposit = async (
     deposit: DepositRecord,
@@ -1051,6 +1064,7 @@ export function AdminPanel({
               paymentMethods={paymentMethods}
               loading={loading}
               onUpdateStatus={handleUpdateOrderStatus}
+              onFixFeedNames={handleFixFeedNames}
             />
           ) : loading && orders.length === 0 && users.length === 0 ? (
             <AdminSectionLoadingSkeleton />
@@ -1205,6 +1219,7 @@ export function AdminPanel({
                 <AdminPaymentGatewaySection
                   paymentMethods={paymentMethods}
                   paymentGateways={siteSettings.paymentGateways}
+                  brandLogoUrl={siteSettings.logoUrl || siteSettings.faviconUrl}
                   onSavePaymentMethods={handleSavePaymentMethods}
                   onSavePaymentGateways={handleSavePaymentGateways}
                   onNotifyToast={showToast}
@@ -1213,6 +1228,7 @@ export function AdminPanel({
               {section === 'deposit-methods' && (
                 <AdminDepositMethodsSection
                   depositMethods={depositMethods}
+                  brandLogoUrl={siteSettings.logoUrl || siteSettings.faviconUrl}
                   onSaveDepositMethods={onSaveDepositMethods ?? (async () => {})}
                   onNotifyToast={showToast}
                 />

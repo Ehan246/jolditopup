@@ -8,13 +8,17 @@ export interface EmonPayDepositConfig {
   order: number;
 }
 
+export const AUTOMATED_GATEWAY_DISPLAY_NAME = 'JoldiTopUp Automatic Gateway';
+export const AUTOMATED_GATEWAY_DESCRIPTION =
+  'Instant bKash, Nagad, Rocket & Card payments — auto verified.';
+
 export const EMONPAY_DEPOSIT_DEFAULTS: EmonPayDepositConfig = {
   enabled: false,
   minAmount: 100,
   maxAmount: 50000,
   logoUrl: '',
-  displayName: 'EmonPay',
-  shortDescription: 'Instant bKash, Nagad, Rocket & Cards',
+  displayName: AUTOMATED_GATEWAY_DISPLAY_NAME,
+  shortDescription: AUTOMATED_GATEWAY_DESCRIPTION,
   order: 0,
 };
 
@@ -29,13 +33,21 @@ export function normalizeEmonPayDeposit(raw: unknown): EmonPayDepositConfig {
     Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 500000 ? (v as number) : fallback;
   const text = (v: unknown, fallback: string) =>
     typeof v === 'string' && v.trim() ? v.trim() : fallback;
+  const rawName = text(d.displayName, def.displayName);
+  const displayName = /^(emonpay|moynapay)(\s+automatic\s+gateway)?$/i.test(rawName)
+    ? AUTOMATED_GATEWAY_DISPLAY_NAME
+    : rawName;
+  const rawDesc = text(d.shortDescription, def.shortDescription);
+  const shortDescription = /emonpay|moynapay/i.test(rawDesc)
+    ? AUTOMATED_GATEWAY_DESCRIPTION
+    : rawDesc;
   return {
     enabled: isEmonPayFlagEnabled(d.enabled),
     minAmount: whole(d.minAmount, def.minAmount),
     maxAmount: whole(d.maxAmount, def.maxAmount),
     logoUrl: text(d.logoUrl, ''),
-    displayName: text(d.displayName, def.displayName),
-    shortDescription: text(d.shortDescription, def.shortDescription),
+    displayName,
+    shortDescription,
     order: typeof d.order === 'number' && Number.isFinite(d.order) ? d.order : def.order,
   };
 }

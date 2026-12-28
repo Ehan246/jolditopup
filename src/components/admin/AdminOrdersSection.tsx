@@ -9,6 +9,7 @@ import {
   CreditCard,
   Filter,
   Gamepad2,
+  RefreshCw,
   RotateCcw,
   Search,
   ShoppingBag,
@@ -48,6 +49,7 @@ interface AdminOrdersSectionProps {
   paymentMethods?: PaymentMethodConfig[];
   loading?: boolean;
   onUpdateStatus: (orderId: string, nextStatus: OrderStatus) => Promise<void>;
+  onFixFeedNames?: () => Promise<number>;
 }
 
 const EDITABLE_STATUSES: OrderStatus[] = [
@@ -80,7 +82,7 @@ const DATE_PRESETS: Array<{ id: OrderDateRangePreset; label: string }> = [
 
 const PAYMENT_OPTIONS: Array<{ id: 'all' | PaymentMethodId; label: string }> = [
   { id: 'all', label: 'All Payment Methods' },
-  { id: 'emonpay', label: 'EmonPay (Auto)' },
+  { id: 'emonpay', label: 'JoldiTopUp Automatic Gateway' },
   { id: 'moynapay', label: 'MoynaPay (Old)' },
   { id: 'bkash', label: 'bKash' },
   { id: 'nagad', label: 'Nagad' },
@@ -134,6 +136,7 @@ export function AdminOrdersSection({
   paymentMethods = [],
   loading = false,
   onUpdateStatus,
+  onFixFeedNames,
 }: AdminOrdersSectionProps) {
   const [filters, setFilters] = useState<AdminOrderFilterCriteria>(
     DEFAULT_ADMIN_ORDER_FILTERS
@@ -142,8 +145,24 @@ export function AdminOrdersSection({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [fixingFeedNames, setFixingFeedNames] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleFixFeedNamesClick = async () => {
+    if (!onFixFeedNames || fixingFeedNames) return;
+    setFixingFeedNames(true);
+    setErrorMsg(null);
+    try {
+      await onFixFeedNames();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to backfill feed customer names.'
+      );
+    } finally {
+      setFixingFeedNames(false);
+    }
+  };
 
   const handleCopyDetail = async (text: string, key: string) => {
     try {
@@ -332,6 +351,23 @@ export function AdminOrdersSection({
                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
               )}
             </button>
+
+            {/* Fix Feed Names Button */}
+            {onFixFeedNames && (
+              <button
+                type="button"
+                onClick={() => void handleFixFeedNamesClick()}
+                disabled={fixingFeedNames}
+                title="Backfill missing or truncated customer names in the Homepage Latest Orders feed from Orders"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${fixingFeedNames ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{fixingFeedNames ? 'Fixing...' : 'Fix Feed Names'}</span>
+              </button>
+            )}
 
             {/* Clear Filters Button */}
             <button

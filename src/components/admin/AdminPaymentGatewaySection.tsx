@@ -37,6 +37,7 @@ import { validatePaymentMethodInput } from '../../utils/paymentGatewayUtils';
 interface AdminPaymentGatewaySectionProps {
   paymentMethods: PaymentMethodConfig[];
   paymentGateways?: AutomatedGatewaySettings;
+  brandLogoUrl?: string;
   onSavePaymentMethods: (methods: PaymentMethodConfig[]) => Promise<void>;
   onSavePaymentGateways: (config: AutomatedGatewaySettings) => Promise<void>;
   onNotifyToast?: (message: string) => void;
@@ -66,6 +67,7 @@ const DEFAULT_NEW_METHOD: PaymentMethodConfig = {
 export function AdminPaymentGatewaySection({
   paymentMethods,
   paymentGateways,
+  brandLogoUrl,
   onSavePaymentMethods,
   onSavePaymentGateways,
   onNotifyToast,
@@ -330,8 +332,8 @@ export function AdminPaymentGatewaySection({
     try {
       await onSavePaymentGateways(nextConfig);
       const msg = nextEnabled
-        ? 'EmonPay Automatic Payment Gateway enabled.'
-        : 'EmonPay Automatic Payment Gateway disabled.';
+        ? 'JoldiTopUp Automatic Gateway enabled.'
+        : 'JoldiTopUp Automatic Gateway disabled.';
       setGatewayMsg(msg);
       onNotifyToast?.(msg);
     } catch (err) {
@@ -339,7 +341,7 @@ export function AdminPaymentGatewaySection({
       setGatewayErr(
         err instanceof Error
           ? err.message
-          : 'Unable to update EmonPay gateway toggle.'
+          : 'Unable to update JoldiTopUp Automatic Gateway toggle.'
       );
     } finally {
       setSavingGateways(false);
@@ -743,15 +745,24 @@ export function AdminPaymentGatewaySection({
         <div className="p-4 sm:p-5 rounded-xl border border-cyan-200 bg-cyan-50/70 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center shrink-0">
-                <Zap className="w-4 h-4" aria-hidden="true" />
-              </span>
+              {brandLogoUrl ? (
+                <img
+                  src={brandLogoUrl}
+                  alt="JoldiTopUp"
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 rounded-xl object-contain bg-white border border-cyan-200 p-1 shrink-0"
+                />
+              ) : (
+                <span className="w-9 h-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center shrink-0">
+                  <Zap className="w-4 h-4" aria-hidden="true" />
+                </span>
+              )}
               <div>
                 <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
-                  EmonPay Automatic Gateway
+                  JoldiTopUp Automatic Gateway
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Instant bKash, Nagad, Rocket &amp; Cards. This switch controls checkout; wallet deposit has its own under Wallet Deposit Methods.
+                  Instant bKash, Nagad, Rocket &amp; Card payments — auto verified. This switch controls checkout; wallet deposit has its own under Wallet Deposit Methods.
                 </p>
               </div>
             </div>
@@ -760,7 +771,7 @@ export function AdminPaymentGatewaySection({
               <input
                 type="checkbox"
                 data-testid="emonpay-admin-toggle"
-                aria-label="Enable EmonPay Automatic Gateway"
+                aria-label="Enable JoldiTopUp Automatic Gateway"
                 checked={gatewayConfig.emonpayEnabled === true}
                 disabled={savingGateways}
                 onChange={(e) => void handleToggleEmonPay(e.target.checked)}

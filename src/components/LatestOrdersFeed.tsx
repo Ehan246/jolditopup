@@ -1,5 +1,5 @@
 import type { FeedItem, OrderStatus } from '../types/store';
-import { formatBdt, selectLatestFeedItems } from '../utils/orderLogic';
+import { formatBdt, resolveFeedCustomerAlias, selectLatestFeedItems } from '../utils/orderLogic';
 import { SkeletonRow } from './Skeletons';
 
 interface LatestOrdersFeedProps {
@@ -68,8 +68,10 @@ export function LatestOrdersFeed({
       ) : (
         <ul className="divide-y divide-[var(--card-border-dark)]/70">
           {latestItems.map((item) => {
-            const initials = item.customerAlias
-              .split(' ')
+            const displayName = resolveFeedCustomerAlias(item.customerAlias);
+            const initials = displayName
+              .split(/\s+/)
+              .map((part) => part.replace(/[^a-zA-Z0-9\u0980-\u09FF]/g, ''))
               .filter(Boolean)
               .slice(0, 2)
               .map((part) => part[0]?.toUpperCase() ?? '')
@@ -89,7 +91,7 @@ export function LatestOrdersFeed({
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-white truncate">
-                      {item.customerAlias}
+                      {displayName}
                     </p>
                     <p className="text-xs text-slate-400 truncate">
                       {item.packageLabel} ·{' '}

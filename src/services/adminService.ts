@@ -37,7 +37,11 @@ import type {
   UserProfile,
 } from '../types/store';
 import { applyWalletAdjustment } from '../utils/adminLogic';
-import { maskCustomerName } from '../utils/orderLogic';
+import {
+  isBrokenFeedAlias,
+  maskCustomerName,
+  resolveRealCustomerName,
+} from '../utils/orderLogic';
 import {
   isLegacyPlaceholderEmail,
   isValidRealEmail,
@@ -379,7 +383,13 @@ export async function updateOrderStatusAdmin(
         ? orderData.orderNumber.slice(0, 32)
         : undefined;
 
+    const resolvedOrderCustomerName = resolveRealCustomerName(
+      typeof orderData?.customerName === 'string' ? orderData.customerName : ''
+    );
+    const canRepairAlias = resolvedOrderCustomerName !== 'Customer';
+
     for (const feedId of matchedFeedIds) {
+      const feedRef = doc(db, 'recentFeed', feedId);
       const feedUpdate: Record<string, unknown> = {
         status: nextStatus,
         orderId,
@@ -388,7 +398,20 @@ export async function updateOrderStatusAdmin(
       if (orderNumber) {
         feedUpdate.orderNumber = orderNumber;
       }
-      batch.update(doc(db, 'recentFeed', feedId), feedUpdate);
+      if (canRepairAlias) {
+        try {
+          const feedSnap = await getDoc(feedRef);
+          if (feedSnap.exists()) {
+            const currentAlias = String(feedSnap.data()?.customerAlias ?? '');
+            if (isBrokenFeedAlias(currentAlias)) {
+              feedUpdate.customerAlias = maskCustomerName(resolvedOrderCustomerName).slice(0, 40);
+            }
+          }
+        } catch {
+          // Non-fatal: continue updating status
+        }
+      }
+      batch.update(feedRef, feedUpdate);
     }
 
     let createdFeedId: string | null = null;
@@ -400,9 +423,7 @@ export async function updateOrderStatusAdmin(
           orderId,
           ...(orderNumber && orderNumber.length >= 5 ? { orderNumber } : {}),
           userId: orderUserId,
-          customerAlias: maskCustomerName(
-            String(orderData.customerName ?? 'Gamer')
-          ).slice(0, 40),
+          customerAlias: maskCustomerName(resolvedOrderCustomerName).slice(0, 40),
           productTitle: (
             String(orderData.productTitle ?? '').trim() || 'Top-Up Service'
           ).slice(0, 100),
@@ -428,6 +449,93 @@ export async function updateOrderStatusAdmin(
     });
 
     await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function backfillRecentFeedCustomerAliasesAdmin(): Promise<{
+  scannedCount: number;
+  brokenCount: number;
+  fixedCount: number;
+}> {
+  const path = 'recentFeed';
+  try {
+    const feedSnap = await getDocs(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(200))
+    );
+    const candidates = feedSnap.docs.filter((d) =>
+      isBrokenFeedAlias(String(d.data()?.customerAlias ?? ''))
+    );
+    if (candidates.length === 0) {
+      return { scannedCount: feedSnap.size, brokenCount: 0, fixedCount: 0 };
+    }
+
+    const userNameCache = new Map<string, string>();
+    const updates: Array<{ feedId: string; customerAlias: string }> = [];
+
+    for (const feedDoc of candidates) {
+      const data = feedDoc.data();
+      const currentAlias = String(data.customerAlias ?? '').trim();
+      const orderId = typeof data.orderId === 'string' ? data.orderId.trim() : '';
+      const userId = typeof data.userId === 'string' ? data.userId.trim() : '';
+
+      let orderName = '';
+      if (orderId) {
+        try {
+          const orderSnap = await getDoc(doc(db, 'orders', orderId));
+          if (orderSnap.exists()) {
+            orderName = String(orderSnap.data()?.customerName ?? '');
+          }
+        } catch {
+          // Ignore missing or unreadable order doc
+        }
+      }
+
+      let profileName = '';
+      if (resolveRealCustomerName(orderName) === 'Customer' && userId) {
+        if (userNameCache.has(userId)) {
+          profileName = userNameCache.get(userId) ?? '';
+        } else {
+          try {
+            const userSnap = await getDoc(doc(db, 'users', userId));
+            profileName = userSnap.exists()
+              ? String(userSnap.data()?.displayName ?? '')
+              : '';
+          } catch {
+            profileName = '';
+          }
+          userNameCache.set(userId, profileName);
+        }
+      }
+
+      const resolved = resolveRealCustomerName(orderName, profileName);
+      if (resolved === 'Customer') continue;
+
+      const nextAlias = maskCustomerName(resolved).slice(0, 40);
+      if (!nextAlias || nextAlias === currentAlias || isBrokenFeedAlias(nextAlias)) {
+        continue;
+      }
+      updates.push({ feedId: feedDoc.id, customerAlias: nextAlias });
+    }
+
+    for (let i = 0; i < updates.length; i += 400) {
+      const batch = writeBatch(db);
+      const chunk = updates.slice(i, i + 400);
+      for (const item of chunk) {
+        batch.update(doc(db, 'recentFeed', item.feedId), {
+          customerAlias: item.customerAlias,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+
+    return {
+      scannedCount: feedSnap.size,
+      brokenCount: candidates.length,
+      fixedCount: updates.length,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

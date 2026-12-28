@@ -45,6 +45,7 @@ interface UserDashboardProps {
   ticketsLoading: boolean;
   supportSettings?: SupportSettings;
   generalSettings?: GeneralSettings;
+  brandLogoUrl?: string;
   onProfileUpdated: (next: UserProfile) => void;
   onDepositCompleted: (deposit: DepositRecord, newBalance?: number) => void;
   onTicketSubmitted: (ticket: SupportTicket) => void;
@@ -71,6 +72,7 @@ export function UserDashboard({
   ticketsLoading,
   supportSettings,
   generalSettings,
+  brandLogoUrl,
   onProfileUpdated,
   onDepositCompleted,
   onTicketSubmitted,
@@ -343,6 +345,7 @@ export function UserDashboard({
               depositMethodsLoading={depositMethodsLoading}
               mfsChannels={mfsChannels}
               generalSettings={generalSettings}
+              brandLogoUrl={brandLogoUrl}
               isBanned={Boolean(profile.isBanned)}
               orders={orders}
               deposits={deposits}

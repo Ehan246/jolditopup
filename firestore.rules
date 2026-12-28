@@ -597,7 +597,7 @@ service cloud.firestore {
         && isValidFeedItem(incoming())
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'orderId', 'orderNumber']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'orderId', 'orderNumber', 'customerAlias']);
 
       allow delete: if isAdmin() && isValidId(feedId);
     }

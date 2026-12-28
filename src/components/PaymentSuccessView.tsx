@@ -150,7 +150,7 @@ export function PaymentSuccessView({
         setVerifyError(
           err instanceof Error
             ? err.message
-            : 'Unable to verify EmonPay transaction right now.'
+            : 'Unable to verify your automatic payment transaction right now.'
         );
       } finally {
         if (!cancelled) {
@@ -185,7 +185,7 @@ export function PaymentSuccessView({
           Missing Payment Reference
         </h1>
         <p className="text-sm text-slate-300">
-          No EmonPay order or transaction ID was included in this redirect URL.
+          No order or transaction ID was included in this redirect URL.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
@@ -210,7 +210,7 @@ export function PaymentSuccessView({
   if (authLoading || verifying) {
     return (
       <section
-        aria-label="Verifying EmonPay payment"
+        aria-label="Verifying JoldiTopUp Automatic Gateway payment"
         data-testid="payment-success-verifying"
         role="status"
         aria-live="polite"
@@ -221,10 +221,10 @@ export function PaymentSuccessView({
         </div>
         <div className="space-y-1.5">
           <h1 className="font-display text-xl font-bold text-white">
-            Verifying EmonPay Payment...
+            Verifying Payment...
           </h1>
           <p className="text-sm text-slate-300">
-            Confirming your payment status directly with EmonPay. Please keep this page open.
+            Confirming your payment status with JoldiTopUp Automatic Gateway. Please keep this page open.
           </p>
         </div>
         {(initialParams.orderId || initialParams.transactionId) && (
@@ -242,7 +242,7 @@ export function PaymentSuccessView({
   if (!user) {
     return (
       <section
-        aria-label="Sign in to verify EmonPay payment"
+        aria-label="Sign in to verify payment"
         data-testid="payment-success-auth-required"
         className="max-w-lg mx-auto my-8 bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark rounded-2xl p-8 text-center space-y-4 text-slate-100 shadow-2xl"
       >
@@ -254,14 +254,14 @@ export function PaymentSuccessView({
             Sign in to verify your payment
           </h1>
           <p className="text-sm text-slate-300">
-            For account security, sign in with the account used at checkout so we can verify your EmonPay transaction.
+            For account security, sign in with the account used at checkout so we can verify your automatic payment transaction.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={() =>
-              onRequestSignIn('Sign in to confirm your EmonPay payment.')
+              onRequestSignIn('Sign in to confirm your JoldiTopUp Automatic Gateway payment.')
             }
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-white text-sm font-semibold rounded-xl cursor-pointer"
           >
@@ -295,7 +295,7 @@ export function PaymentSuccessView({
             Payment Not Confirmed Yet
           </h1>
           <p className="text-sm text-rose-200">
-            {verifyError || 'EmonPay verification did not confirm completion.'}
+            {verifyError || 'JoldiTopUp Automatic Gateway verification did not confirm completion.'}
           </p>
         </div>
         <div className="p-3 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] text-xs font-mono-tabular text-slate-400 space-y-1">
@@ -362,7 +362,7 @@ export function PaymentSuccessView({
 
   return (
     <section
-      aria-label="EmonPay payment verified"
+      aria-label="JoldiTopUp Automatic Gateway payment verified"
       data-testid="payment-success-verified"
       className="max-w-2xl mx-auto my-6 bg-[var(--card-bg-dark)] border border-emerald-500/35 glass-card-dark rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl text-slate-100"
     >
@@ -374,7 +374,7 @@ export function PaymentSuccessView({
           Payment Verified &amp; Order Confirmed!
         </h1>
         <p className="text-sm text-slate-300 max-w-md mx-auto">
-          Your EmonPay payment has been verified automatically and your order is now queued for top-up delivery.
+          Your JoldiTopUp Automatic Gateway payment has been verified automatically and your order is now queued for top-up delivery.
         </p>
       </div>
 
@@ -392,7 +392,7 @@ export function PaymentSuccessView({
           </dd>
         </div>
         <div>
-          <dt className="text-slate-400">EmonPay Txn ID</dt>
+          <dt className="text-slate-400">Transaction ID</dt>
           <dd className="mt-0.5 font-mono-tabular font-semibold text-slate-200 break-all">
             {verifiedData.transactionId || initialParams.transactionId || 'Verified'}
           </dd>

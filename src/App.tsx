@@ -1501,6 +1501,7 @@ export default function App() {
             automatedGateways={siteSettings.paymentGateways}
             generalSettings={siteSettings.general}
             supportSettings={siteSettings.support}
+            brandLogoUrl={siteSettings.logoUrl || siteSettings.faviconUrl}
             isBanned={Boolean(userProfile.isBanned)}
             initialStep={activeView === 'payment' ? 3 : checkoutInitialStep}
             initialBilling={checkoutBilling}
@@ -1577,13 +1578,13 @@ export default function App() {
               }
               showStoreToast(
                 'success',
-                'EmonPay payment verified! Your order is now being processed.'
+                'JoldiTopUp Automatic Gateway payment verified! Your order is now being processed.'
               );
             }}
             onRequestSignIn={(notice) =>
               handleSignIn(
                 'login',
-                notice || 'Please sign in to verify your EmonPay payment.'
+                notice || 'Please sign in to verify your JoldiTopUp Automatic Gateway payment.'
               )
             }
             onGoToOrders={() => navigateView('orders')}
@@ -1634,6 +1635,7 @@ export default function App() {
             ticketsLoading={ticketsLoading}
             supportSettings={siteSettings.support}
             generalSettings={siteSettings.general}
+            brandLogoUrl={siteSettings.logoUrl || siteSettings.faviconUrl}
             onProfileUpdated={handleProfileUpdated}
             onDepositCompleted={handleDepositCompleted}
             onTicketSubmitted={handleTicketSubmitted}

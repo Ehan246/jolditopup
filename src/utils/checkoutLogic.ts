@@ -605,7 +605,7 @@ export function formatPaymentMethodLabel(
     case 'moynapay':
       return 'MoynaPay (Auto)';
     case 'emonpay':
-      return 'EmonPay (Auto)';
+      return 'JoldiTopUp Automatic Gateway';
     case 'bkash':
     case 'bkash-personal':
       return 'bKash Personal';

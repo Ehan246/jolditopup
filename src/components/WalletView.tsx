@@ -13,6 +13,7 @@ import {
   Receipt,
   Smartphone,
   Wallet,
+  Zap,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { subscribeDepositMethods, subscribeEmonPayDeposit } from '../services/realtimeCmsService';
@@ -49,6 +50,7 @@ interface WalletViewProps {
   depositMethodsLoading?: boolean;
   mfsChannels?: MfsChannel[];
   generalSettings?: GeneralSettings;
+  brandLogoUrl?: string;
   isBanned?: boolean;
   orders: OrderRecord[];
   deposits: DepositRecord[];
@@ -98,6 +100,7 @@ export function WalletView({
   depositMethodsLoading,
   mfsChannels,
   generalSettings,
+  brandLogoUrl,
   isBanned = false,
   orders,
   deposits,
@@ -293,11 +296,11 @@ export function WalletView({
           error?: string;
         };
         if (!response.ok || !data.payment_url) {
-          throw new Error(data.error || 'Unable to start EmonPay payment.');
+          throw new Error(data.error || 'Unable to start JoldiTopUp Automatic Gateway payment.');
         }
         window.location.assign(data.payment_url);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to start EmonPay payment.';
+        const msg = err instanceof Error ? err.message : 'Unable to start JoldiTopUp Automatic Gateway payment.';
         setErrorMsg(msg);
         onToast?.('error', msg);
         setSubmitting(false);
@@ -494,14 +497,30 @@ export function WalletView({
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {emonpay.logoUrl && (
-                        <img
-                          src={emonpay.logoUrl}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-8 h-8 object-contain rounded-lg shrink-0"
-                        />
-                      )}
+                      {(() => {
+                        const displayLogoUrl = brandLogoUrl?.trim() || emonpay.logoUrl;
+                        const logoFailed = Boolean(failedLogos['emonpay']);
+                        if (displayLogoUrl && !logoFailed) {
+                          return (
+                            <span className="w-8 h-8 rounded-lg bg-[var(--card-bg-dark)] border border-slate-700 overflow-hidden inline-flex items-center justify-center shrink-0 p-1">
+                              <img
+                                src={displayLogoUrl}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain"
+                                onError={() =>
+                                  setFailedLogos((prev) => ({ ...prev, emonpay: true }))
+                                }
+                              />
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 inline-flex items-center justify-center shrink-0">
+                            <Zap className="w-4 h-4" aria-hidden="true" />
+                          </span>
+                        );
+                      })()}
                       <span className="text-xs sm:text-sm font-semibold text-white truncate">
                         {emonpay.displayName}
                       </span>

@@ -20,6 +20,7 @@ import { validateDepositMethodInput } from '../../utils/paymentGatewayUtils';
 
 interface AdminDepositMethodsSectionProps {
   depositMethods: DepositMethodConfig[];
+  brandLogoUrl?: string;
   onSaveDepositMethods: (methods: DepositMethodConfig[]) => Promise<void>;
   onNotifyToast?: (message: string) => void;
 }
@@ -41,6 +42,7 @@ const DEFAULT_NEW_DEPOSIT_METHOD: DepositMethodConfig = {
 
 export function AdminDepositMethodsSection({
   depositMethods,
+  brandLogoUrl,
   onSaveDepositMethods,
   onNotifyToast,
 }: AdminDepositMethodsSectionProps) {
@@ -252,7 +254,7 @@ export function AdminDepositMethodsSection({
             <tbody className="divide-y divide-slate-800 text-sm text-slate-300">
               {methods.map((method, idx) => (
                 <Fragment key={method.id}>
-                {idx === emonpayIndex && <EmonPayDepositRow config={emonpay} />}
+                {idx === emonpayIndex && <EmonPayDepositRow config={emonpay} brandLogoUrl={brandLogoUrl} />}
                 <tr className="hover:bg-slate-800/50 transition-colors">
                   <td className="py-4 px-6">
                     <div className="flex items-center gap-3">
@@ -347,7 +349,7 @@ export function AdminDepositMethodsSection({
                   </td>
                 </tr>
               )}
-              {emonpayIndex >= methods.length && <EmonPayDepositRow config={emonpay} />}
+              {emonpayIndex >= methods.length && <EmonPayDepositRow config={emonpay} brandLogoUrl={brandLogoUrl} />}
             </tbody>
           </table>
         </div>

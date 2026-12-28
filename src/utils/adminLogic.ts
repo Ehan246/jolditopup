@@ -212,7 +212,7 @@ export const DEFAULT_PAYMENT_GATEWAY_CONFIG: AutomatedGatewaySettings = {
   nagadApiEnabled: false,
   nagadMerchantId: '',
   nagadConfigured: false,
-  gatewayNotice: 'EmonPay (bKash, Nagad, Rocket & Cards) অটো ভেরিফিকেশন ও ম্যানুয়াল পেমেন্ট চালু আছে।',
+  gatewayNotice: 'JoldiTopUp Automatic Gateway (bKash, Nagad, Rocket & Cards) অটো ভেরিফিকেশন ও ম্যানুয়াল পেমেন্ট চালু আছে।',
 };
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {

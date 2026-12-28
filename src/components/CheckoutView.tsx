@@ -74,7 +74,11 @@ import {
   validateMinOrderAmount,
   validatePayment,
 } from '../utils/orderLogic';
-import { isEmonPayFlagEnabled } from '../utils/emonpayDeposit';
+import {
+  AUTOMATED_GATEWAY_DESCRIPTION,
+  AUTOMATED_GATEWAY_DISPLAY_NAME,
+  isEmonPayFlagEnabled,
+} from '../utils/emonpayDeposit';
 import { OrderSuccessView } from './OrderSuccessView';
 import { ProductArtwork } from './ProductArtwork';
 import { SkeletonPaymentGrid } from './Skeletons';
@@ -97,6 +101,7 @@ interface CheckoutViewProps {
   automatedGateways?: AutomatedGatewaySettings;
   generalSettings?: GeneralSettings;
   supportSettings?: SupportSettings;
+  brandLogoUrl?: string;
   isBanned?: boolean;
   initialStep?: CheckoutStepNumber;
   initialBilling?: BillingDetails | null;
@@ -164,6 +169,7 @@ export function CheckoutView({
   automatedGateways,
   generalSettings,
   supportSettings,
+  brandLogoUrl,
   isBanned = false,
   initialStep = 1,
   initialBilling = null,
@@ -250,6 +256,11 @@ export function CheckoutView({
 
   const [gatewayFilter, setGatewayFilter] =
     useState<GatewayCategoryFilter>('all');
+  const [brandLogoFailed, setBrandLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setBrandLogoFailed(false);
+  }, [brandLogoUrl]);
 
   useEffect(() => {
     console.log('emonpay settings:', {
@@ -721,7 +732,7 @@ export function CheckoutView({
 
     if (paymentMethod === 'emonpay') {
       if (!emonpayActive) {
-        const msg = 'EmonPay automated gateway is currently disabled.';
+        const msg = `${AUTOMATED_GATEWAY_DISPLAY_NAME} is currently disabled.`;
         setPaymentError(msg);
         notifyUser('error', msg);
         return;
@@ -754,18 +765,18 @@ export function CheckoutView({
         };
         if (!res.ok || !data.payment_url) {
           throw new Error(
-            data.error || 'Unable to create EmonPay checkout session.'
+            data.error || `Unable to create ${AUTOMATED_GATEWAY_DISPLAY_NAME} checkout session.`
           );
         }
         if (!data.payment_url.startsWith('https://')) {
-          throw new Error('Invalid EmonPay checkout redirect URL.');
+          throw new Error(`Invalid ${AUTOMATED_GATEWAY_DISPLAY_NAME} checkout redirect URL.`);
         }
         window.location.href = data.payment_url;
       } catch (err) {
         const msg =
           err instanceof Error && err.message.trim()
             ? err.message
-            : 'Unable to initiate EmonPay payment right now.';
+            : `Unable to initiate ${AUTOMATED_GATEWAY_DISPLAY_NAME} payment right now.`;
         setPaymentError(msg);
         notifyUser('error', msg);
       } finally {
@@ -1675,11 +1686,23 @@ export function CheckoutView({
                     >
                       <div className="flex items-center justify-between gap-2 min-w-0">
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 inline-flex items-center justify-center shrink-0">
-                            <Zap className="w-4 h-4" aria-hidden="true" />
-                          </span>
+                          {brandLogoUrl?.trim() && !brandLogoFailed ? (
+                            <span className="w-8 h-8 rounded-lg bg-[var(--card-bg-dark)] border border-slate-700 overflow-hidden inline-flex items-center justify-center shrink-0 p-1">
+                              <img
+                                src={brandLogoUrl.trim()}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-contain"
+                                onError={() => setBrandLogoFailed(true)}
+                              />
+                            </span>
+                          ) : (
+                            <span className="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 inline-flex items-center justify-center shrink-0">
+                              <Zap className="w-4 h-4" aria-hidden="true" />
+                            </span>
+                          )}
                           <span className="text-xs sm:text-sm font-semibold truncate">
-                            EmonPay
+                            {AUTOMATED_GATEWAY_DISPLAY_NAME}
                           </span>
                         </div>
                         {paymentMethod === 'emonpay' && (
@@ -1694,7 +1717,7 @@ export function CheckoutView({
                           Instant Auto Verify
                         </span>
                         <p className="text-[11px] text-slate-400 line-clamp-2 break-words leading-snug">
-                          bKash, Nagad, Rocket &amp; Cards via EmonPay
+                          {AUTOMATED_GATEWAY_DESCRIPTION}
                         </p>
                       </div>
                     </button>
@@ -1871,14 +1894,14 @@ export function CheckoutView({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-display text-sm font-bold text-white">
                       <ShieldCheck className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
-                      <span>EmonPay Automated Gateway</span>
+                      <span>{AUTOMATED_GATEWAY_DISPLAY_NAME}</span>
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 text-[11px] font-semibold">
                       Auto Verified
                     </span>
                   </div>
                   <p className="text-slate-300 leading-relaxed">
-                    Click <strong className="text-white">Pay {totals.totalBdt.toLocaleString('en-US')} BDT with EmonPay</strong> below to open the secure EmonPay checkout page (supports bKash, Nagad, Rocket, Upay &amp; cards). No manual TrxID submission is required.
+                    Click <strong className="text-white">Pay {totals.totalBdt.toLocaleString('en-US')} BDT with {AUTOMATED_GATEWAY_DISPLAY_NAME}</strong> below to open the secure checkout page ({AUTOMATED_GATEWAY_DESCRIPTION}). No manual TrxID submission is required.
                   </p>
                   <p className="text-slate-400 font-mono-tabular">
                     Payable Total:{' '}
@@ -2338,7 +2361,7 @@ export function CheckoutView({
                         />
                         <span>
                           {paymentMethod === 'emonpay'
-                            ? 'Connecting to EmonPay...'
+                            ? `Connecting to ${AUTOMATED_GATEWAY_DISPLAY_NAME}...`
                             : 'Processing Payment...'}
                         </span>
                       </>
@@ -2347,7 +2370,7 @@ export function CheckoutView({
                         <CreditCard className="w-4 h-4" aria-hidden="true" />
                         <span>
                           {paymentMethod === 'emonpay'
-                            ? `Pay ${totals.totalBdt.toLocaleString('en-US')} BDT with EmonPay`
+                            ? `Pay ${totals.totalBdt.toLocaleString('en-US')} BDT with ${AUTOMATED_GATEWAY_DISPLAY_NAME}`
                             : `Pay ${totals.totalBdt.toLocaleString('en-US')} BDT`}
                         </span>
                       </>

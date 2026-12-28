@@ -782,7 +782,7 @@ test('RTDB settings/paymentGateways array normalization & validation keep array 
 });
 
 test('EmonPay payment option renders in CheckoutView, AdminPaymentGatewaySection toggle, PaymentSuccessView, and AdminPaymentTransactionsSection', async () => {
-  assert.equal(formatPaymentMethodLabel('emonpay'), 'EmonPay (Auto)');
+  assert.equal(formatPaymentMethodLabel('emonpay'), 'JoldiTopUp Automatic Gateway');
   assert.equal(validateSenderSubmission('emonpay', '').valid, true);
   assert.equal(validatePayment('emonpay', 500, 0, '', '').valid, true);
 
@@ -845,7 +845,7 @@ test('EmonPay payment option renders in CheckoutView, AdminPaymentGatewaySection
   );
   assert.match(checkoutWithEmonPayHtml, /data-testid="payment-option-emonpay"/);
   assert.match(checkoutWithEmonPayHtml, /data-testid="emonpay-payment-panel"/);
-  assert.match(checkoutWithEmonPayHtml, /Pay 820 BDT with EmonPay/);
+  assert.match(checkoutWithEmonPayHtml, /Pay 820 BDT with JoldiTopUp Automatic Gateway/);
   assert.doesNotMatch(checkoutWithEmonPayHtml, /data-testid="sender-number-step"/);
 
   const gatewayAdminHtml = renderToStaticMarkup(
@@ -859,7 +859,7 @@ test('EmonPay payment option renders in CheckoutView, AdminPaymentGatewaySection
       onSavePaymentGateways: async () => {},
     })
   );
-  assert.match(gatewayAdminHtml, /EmonPay Automatic Gateway/);
+  assert.match(gatewayAdminHtml, /JoldiTopUp Automatic Gateway/);
   assert.match(gatewayAdminHtml, /data-testid="emonpay-admin-toggle"/);
   assert.match(gatewayAdminHtml, /\/api\/emonpay\/webhook/);
 

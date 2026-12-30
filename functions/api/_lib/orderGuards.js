@@ -2,11 +2,12 @@
 
 const isOn = (v) => v === true || v === 'true';
 
-/** Returns an error message while maintenance is on. Throws if the flag cannot be read. */
-export async function maintenanceError(fb) {
+/** Error message while maintenance is on (admins pass). Throws if the flag cannot be read. */
+export async function maintenanceError(fb, user) {
   const m = await fb.rtdbGet('settings/maintenance');
   if (!isOn(m?.enabled)) return '';
-  return 'The store is under maintenance. Please try again later.';
+  if (user && (await fb.isUserAdmin(user.uid, user.email, user.emailVerified))) return '';
+  return 'We are under maintenance. Please try again later.';
 }
 
 const toMethodId = (raw) =>

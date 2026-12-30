@@ -134,7 +134,7 @@ export async function onRequestPost(context) {
       );
     }
 
-    const closed = await maintenanceError(fb);
+    const closed = await maintenanceError(fb, authUser);
     if (closed) return jsonResponse({ error: closed }, 503);
 
     expireInBackground(context, fb);
@@ -145,13 +145,12 @@ export async function onRequestPost(context) {
     }
 
     // 2. Load user profile (ban check), RTDB gateway config, general settings, and catalog
-    const [userSnap, gatewayConfig, generalSettings, rtdbGames, firestoreCatalogDocs] =
+    const [userSnap, gatewayConfig, generalSettings, rtdbGames] =
       await Promise.all([
         fb.fsGetDoc('users', authUser.uid),
         fb.rtdbGet('settings/automatedGateways').catch(() => null),
         fb.rtdbGet('settings/general').catch(() => null),
         fb.rtdbGet('games').catch(() => null),
-        fb.fsListCollection('catalogProducts', 100).catch(() => []),
       ]);
 
     if (userSnap.exists && userSnap.data?.isBanned === true) {
@@ -205,10 +204,13 @@ export async function onRequestPost(context) {
     }
 
     // 4. Validate and price cart items authoritatively on server
-    const catalogMap = resolveServerPackageCatalog(
-      rtdbGames,
-      firestoreCatalogDocs.map((d) => d.data)
-    );
+    const catalogMap = resolveServerPackageCatalog(rtdbGames);
+    if (Object.keys(catalogMap).length === 0) {
+      return jsonResponse(
+        { error: 'Prices are temporarily unavailable. Please try again shortly.' },
+        503
+      );
+    }
     const priced = validateAndPriceCartItems(body.items, catalogMap);
     if (!priced.valid) {
       return jsonResponse({ error: priced.error }, 400);

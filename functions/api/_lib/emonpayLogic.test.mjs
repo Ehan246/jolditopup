@@ -4,7 +4,6 @@ import {
   allocateDiscountAcrossLines,
   buildEmonPayCreatePayload,
   computeServerCouponDiscount,
-  DEFAULT_CATALOG_PRICES,
   extractCreateTransactionId,
   extractVerifyFields,
   extractWebhookOrderId,
@@ -50,14 +49,12 @@ test('resolveServerPackageCatalog merges RTDB games and rejects client price tam
   assert.equal(res.subtotalBdt, 164);
 });
 
-test('validateAndPriceCartItems falls back to DEFAULT_CATALOG_PRICES and blocks missing/inactive packages', () => {
-  const catalog = resolveServerPackageCatalog();
-  assert.ok(Boolean(catalog['ff-diamond-bd']));
-  assert.equal(DEFAULT_CATALOG_PRICES['ff-diamond-bd'].packages['ff-25'].priceBdt, 24);
-
+test('only RTDB games can be priced: no built-in or Firestore fallback', () => {
+  assert.deepEqual(resolveServerPackageCatalog(null), {});
+  assert.deepEqual(resolveServerPackageCatalog({ g: { title: 'No packages' } }), {});
   const missing = validateAndPriceCartItems(
-    [{ productId: 'ff-diamond-bd', packageId: 'non-existent', quantity: 1, playerUid: '123456' }],
-    catalog
+    [{ productId: 'ff-diamond-bd', packageId: 'ff-25', quantity: 1, playerUid: '123456' }],
+    resolveServerPackageCatalog({})
   );
   assert.equal(missing.valid, false);
 });

@@ -60,7 +60,6 @@ import {
 import {
   clearUserCart,
   ensureUserProfile,
-  fetchStoreCatalog,
   fetchUserCart,
   fetchUserDeposits,
   fetchUserOrders,
@@ -483,14 +482,13 @@ export default function App() {
   }, [feedRetryKey]);
 
   useEffect(() => {
-    let rtdbGamesActive = false;
-    let rtdbSettled = false;
-    let firestoreSettled = false;
+    // RTDB `games` is the single source for products and prices
+    let settled = false;
     setCatalogLoading(true);
     setCatalogError(null);
 
     const timeoutId = window.setTimeout(() => {
-      if (!rtdbSettled && !firestoreSettled) {
+      if (!settled) {
         setCatalogError('Unable to load the top-up catalog right now. Please retry.');
         setCatalogLoading(false);
       }
@@ -498,45 +496,20 @@ export default function App() {
 
     const unsubGames = subscribeRealtimeGames(
       (rtdbGames, isRtdbBacked) => {
-        rtdbSettled = true;
+        settled = true;
         window.clearTimeout(timeoutId);
-        if (isRtdbBacked) {
-          rtdbGamesActive = true;
-          setCatalogProducts(rtdbGames);
-          setIsCatalogCloudBacked(true);
-          setCatalogError(null);
-          setCatalogLoading(false);
-        } else if (firestoreSettled) {
-          setCatalogLoading(false);
-        }
+        setCatalogProducts(rtdbGames);
+        setIsCatalogCloudBacked(isRtdbBacked);
+        setCatalogError(null);
+        setCatalogLoading(false);
       },
       () => {
-        rtdbSettled = true;
+        settled = true;
         window.clearTimeout(timeoutId);
-        if (!rtdbGamesActive && firestoreSettled) {
-          setCatalogError('Unable to load the top-up catalog from the database. Please retry.');
-        }
+        setCatalogError('Unable to load the top-up catalog from the database. Please retry.');
         setCatalogLoading(false);
       }
     );
-
-    void fetchStoreCatalog()
-      .then((res) => {
-        firestoreSettled = true;
-        if (!rtdbGamesActive) {
-          if (res.isCloudBacked) {
-            setCatalogProducts(res.products);
-            setIsCatalogCloudBacked(true);
-            setCatalogError(null);
-          } else if (res.error) {
-            setCatalogError('Unable to load the top-up catalog from the database. Please retry.');
-          }
-        }
-      })
-      .finally(() => {
-        window.clearTimeout(timeoutId);
-        setCatalogLoading(false);
-      });
 
     return () => {
       window.clearTimeout(timeoutId);
@@ -1357,6 +1330,14 @@ export default function App() {
     >
       {isDarkCanvasPage && <ParticleBackground />}
       <CursorStardustOverlay />
+      {maintenanceSettings.enabled && isAdmin && (
+        <div
+          role="status"
+          className="fixed bottom-3 left-3 z-50 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold shadow-lg"
+        >
+          Maintenance mode is ON. Customers cannot use the store.
+        </div>
+      )}
       <Helmet>
         <title>{activeTitle}</title>
         <meta name="description" content={effectiveSeoDescription} />

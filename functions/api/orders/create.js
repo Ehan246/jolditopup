@@ -52,7 +52,7 @@ export async function onRequestPost(context) {
       );
     }
 
-    const closed = await maintenanceError(fb);
+    const closed = await maintenanceError(fb, authUser);
     if (closed) return jsonResponse({ error: closed }, 503);
 
     const body = await request.json().catch(() => null);
@@ -99,11 +99,10 @@ export async function onRequestPost(context) {
     }
 
     // 3. Load user profile (ban check), general settings, and catalog authoritatively
-    const [userSnap, generalSettings, rtdbGames, firestoreCatalogDocs] = await Promise.all([
+    const [userSnap, generalSettings, rtdbGames] = await Promise.all([
       fb.fsGetDoc('users', authUser.uid),
       fb.rtdbGet('settings/general').catch(() => null),
       fb.rtdbGet('games').catch(() => null),
-      fb.fsListCollection('catalogProducts', 100).catch(() => []),
     ]);
 
     if (userSnap.exists && userSnap.data?.isBanned === true) {
@@ -137,10 +136,13 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: qtyCheck.error }, 400);
     }
 
-    const catalogMap = resolveServerPackageCatalog(
-      rtdbGames,
-      firestoreCatalogDocs.map((d) => d.data)
-    );
+    const catalogMap = resolveServerPackageCatalog(rtdbGames);
+    if (Object.keys(catalogMap).length === 0) {
+      return jsonResponse(
+        { error: 'Prices are temporarily unavailable. Please try again shortly.' },
+        503
+      );
+    }
     const priced = validateAndPriceCartItems(body.items, catalogMap);
     if (!priced.valid) {
       return jsonResponse({ error: priced.error }, 400);

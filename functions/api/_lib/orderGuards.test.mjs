@@ -18,6 +18,9 @@ test('maintenance flag blocks orders', async () => {
   assert.ok(await maintenanceError(fb({ enabled: true })));
   assert.equal(await maintenanceError(fb({ enabled: false })), '');
   assert.equal(await maintenanceError(fb(null)), '');
+  const asUser = (admin) => ({ ...fb({ enabled: true }), isUserAdmin: async () => admin });
+  assert.equal(await maintenanceError(asUser(true), { uid: 'a' }), '');
+  assert.ok(await maintenanceError(asUser(false), { uid: 'b' }));
 });
 
 test('TrxID matching ignores case and spacing', async () => {

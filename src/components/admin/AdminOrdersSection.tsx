@@ -48,6 +48,7 @@ import {
   isSensitiveOrderDetailKey,
   PURGED_DETAIL_PLACEHOLDER,
 } from '../../utils/cartLogic';
+import { auth } from '../../firebase';
 import { formatPaymentMethodLabel } from '../../utils/checkoutLogic';
 import {
   extractOrderCredentials,
@@ -190,6 +191,19 @@ export function AdminOrdersSection({
   onCopyOrderDetails,
   onCopyCredentials,
 }: AdminOrdersSectionProps) {
+  // Expire abandoned EmonPay payments whenever the admin opens the order list
+  useEffect(() => {
+    void auth.currentUser
+      ?.getIdToken()
+      .then((token) =>
+        fetch('/api/admin/expire-payments', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      )
+      .catch((err) => console.warn('Could not expire old payments:', err));
+  }, []);
+
   const [filters, setFilters] = useState<AdminOrderFilterCriteria>(
     DEFAULT_ADMIN_ORDER_FILTERS
   );
@@ -994,6 +1008,7 @@ export function AdminOrdersSection({
                       <dt className="text-slate-400">Payment &amp; TrxID</dt>
                       <dd className="font-mono-tabular text-slate-200">
                         {formatPaymentMethodLabel(ord.paymentMethod, paymentMethods)}
+                        {ord.paymentMethod === 'emonpay' && !ord.paidAtMs && ' (Unpaid)'}
                         {ord.paymentTxnId
                           ? ` · ${ord.paymentTxnId}`
                           : ord.trxId
@@ -1155,6 +1170,7 @@ export function AdminOrdersSection({
                         <td className="py-3 px-3.5 whitespace-nowrap">
                           <span className="font-semibold text-slate-200">
                             {formatPaymentMethodLabel(ord.paymentMethod, paymentMethods)}
+                            {ord.paymentMethod === 'emonpay' && !ord.paidAtMs && ' (Unpaid)'}
                           </span>
                           {(ord.paymentTxnId || ord.trxId) && (
                             <p className="font-mono-tabular text-[11px] text-slate-400">

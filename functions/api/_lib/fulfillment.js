@@ -772,6 +772,7 @@ export async function markEmonPayFailed({
           txnDocId,
           {
             status: 'Failed',
+            ...(releaseWrites.length > 0 ? { couponReserved: false } : {}),
             ...(transactionId ? { txnId: sanitizeText(transactionId, 120) } : {}),
             failureReason: sanitizeText(reason, 240),
           },

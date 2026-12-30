@@ -12,6 +12,7 @@ import {
   resolvePaymentTransactionDoc,
   verifyWithEmonPayApi,
 } from '../_lib/fulfillment.js';
+import { expireInBackground } from '../_lib/expirePayments.js';
 
 async function handleVerifyRequest(request, env, params = {}) {
   const apiKey = String(env?.EMONPAY_API_KEY || '').trim();
@@ -208,6 +209,7 @@ async function handleVerifyRequest(request, env, params = {}) {
 
 export async function onRequestPost(context) {
   try {
+    expireInBackground(context, createFirebaseClients(context.env));
     const body = await context.request.json().catch(() => ({}));
     return await handleVerifyRequest(context.request, context.env, {
       orderId: body?.orderId,

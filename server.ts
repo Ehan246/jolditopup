@@ -1,3 +1,4 @@
+import { onRequestPost as adminExpirePaymentsPost } from './functions/api/admin/expire-payments.js';
 import 'dotenv/config';
 import express from 'express';
 import fs from 'fs';
@@ -108,6 +109,7 @@ async function startServer() {
   app.post('/api/orders/create', rawBodyParser, adaptPagesHandler(ordersCreatePost));
   app.post('/api/orders/encrypt-fields', rawBodyParser, adaptPagesHandler(ordersEncryptFieldsPost));
   app.post('/api/orders/reveal-field', rawBodyParser, adaptPagesHandler(ordersRevealFieldPost));
+  app.post('/api/admin/expire-payments', rawBodyParser, adaptPagesHandler(adminExpirePaymentsPost));
   app.post('/api/admin/backup', rawBodyParser, adaptPagesHandler(adminBackupPost));
   app.post('/api/admin/purge-transactional', rawBodyParser, adaptPagesHandler(adminPurgeTransactionalPost));
   app.post('/api/admin/full-reset', rawBodyParser, adaptPagesHandler(adminFullResetPost));

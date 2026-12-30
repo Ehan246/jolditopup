@@ -1,4 +1,5 @@
 import { isRefundableOrder } from '../utils/dashboardLogic';
+import { cancelOrderWithRefund } from './cancelOrder';
 import {
   collection,
   deleteDoc,
@@ -401,6 +402,12 @@ export async function updateOrderStatusAdmin(
 ): Promise<void> {
   const path = `orders/${orderId}`;
   const orderRef = doc(db, 'orders', orderId);
+  // Refunds wallet money and releases the coupon atomically; errors go straight to the admin
+  if (nextStatus === 'Cancelled') await cancelOrderWithRefund(orderId);
+  else if ((await getDoc(orderRef)).data()?.walletRefundedAt) {
+    throw new Error('This order was refunded and cannot be reopened.');
+  }
+
   try {
     const orderSnap = await getDoc(orderRef);
     const orderData = orderSnap.exists()
@@ -1075,6 +1082,7 @@ export async function processRefundRequestAdmin(
         if (orderSnap.exists() && orderSnap.data()?.status !== 'Cancelled') {
           tx.update(orderRef, {
             status: 'Cancelled',
+            walletRefundedAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
           orderUpdated = true;

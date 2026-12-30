@@ -87,6 +87,7 @@ service cloud.firestore {
           'orderNumber', 'userId', 'userEmail', 'customerName', 'productId', 'productTitle',
           'packageId', 'packageLabel', 'amountBdt', 'playerUid', 'zoneId',
           'orderDetails', 'orderDetailsEncrypted', 'orderDetailsPurgedAt', 'orderDetailsPurgeNote',
+          'walletRefundedAt',
           'couponCode', 'discountBdt',
           'billingEmail', 'billingPhone', 'billingAddress',
           'paymentMethod', 'senderNumber', 'trxId',
@@ -108,6 +109,7 @@ service cloud.firestore {
         && (!('orderDetails' in data) || (data.orderDetails is map && data.orderDetails.size() <= 30))
         && (!('orderDetailsEncrypted' in data) || (data.orderDetailsEncrypted is string && data.orderDetailsEncrypted.size() <= 8000))
         && (!('orderDetailsPurgedAt' in data) || (data.orderDetailsPurgedAt is timestamp))
+        && (!('walletRefundedAt' in data) || (data.walletRefundedAt is timestamp))
         && (!('orderDetailsPurgeNote' in data) || (data.orderDetailsPurgeNote is string && data.orderDetailsPurgeNote.size() <= 200))
         && (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32))
         && (!('discountBdt' in data) || (data.discountBdt is number && data.discountBdt >= 0 && data.discountBdt <= data.amountBdt && data.discountBdt <= 50000))

@@ -106,7 +106,6 @@ export function validateDynamicCoupon(params: {
   const nowMs = params.nowMs ?? Date.now();
 
   if (!cleanCode) {
-    console.log('Coupon validation:', { code: '', valid: false, reason: 'empty' });
     return {
       valid: false,
       coupon: null,
@@ -121,11 +120,6 @@ export function validateDynamicCoupon(params: {
   );
 
   if (!matched) {
-    console.log('Coupon validation:', {
-      code: cleanCode,
-      valid: false,
-      reason: 'not_found',
-    });
     return {
       valid: false,
       coupon: null,
@@ -136,11 +130,6 @@ export function validateDynamicCoupon(params: {
   }
 
   if (!matched.active) {
-    console.log('Coupon validation:', {
-      code: cleanCode,
-      valid: false,
-      reason: 'inactive',
-    });
     return {
       valid: false,
       coupon: null,
@@ -151,11 +140,6 @@ export function validateDynamicCoupon(params: {
   }
 
   if (isCouponExpired(matched.expiryDate, nowMs)) {
-    console.log('Coupon validation:', {
-      code: cleanCode,
-      valid: false,
-      reason: 'expired',
-    });
     return {
       valid: false,
       coupon: null,
@@ -170,11 +154,6 @@ export function validateDynamicCoupon(params: {
     matched.usageLimit > 0 &&
     matched.usedCount >= matched.usageLimit
   ) {
-    console.log('Coupon validation:', {
-      code: cleanCode,
-      valid: false,
-      reason: 'usage_limit_reached',
-    });
     return {
       valid: false,
       coupon: null,
@@ -195,13 +174,6 @@ export function validateDynamicCoupon(params: {
   }
 
   if (matched.minOrderAmount > 0 && safeSubtotal < matched.minOrderAmount) {
-    console.log('Coupon validation:', {
-      code: cleanCode,
-      valid: false,
-      reason: 'min_order_not_met',
-      minOrderAmount: matched.minOrderAmount,
-      subtotalBdt: safeSubtotal,
-    });
     return {
       valid: false,
       coupon: null,
@@ -221,13 +193,6 @@ export function validateDynamicCoupon(params: {
       : countUserCouponUses(params.userUsages ?? [], matched.id || matched.code, params.userId);
 
   if (userUses >= perUserLimit) {
-    console.log('Coupon validation:', {
-      code: cleanCode,
-      valid: false,
-      reason: 'per_user_limit_reached',
-      userUses,
-      perUserLimit,
-    });
     return {
       valid: false,
       coupon: null,
@@ -239,14 +204,6 @@ export function validateDynamicCoupon(params: {
 
   const discountBdt = computeCouponDiscount(matched, safeSubtotal);
   const finalTotalBdt = Math.max(0, safeSubtotal - discountBdt);
-
-  console.log('Coupon validation:', {
-    code: matched.code,
-    valid: true,
-    discountBdt,
-    finalTotalBdt,
-  });
-  console.log('Coupon applied:', matched.code, discountBdt);
 
   return {
     valid: true,

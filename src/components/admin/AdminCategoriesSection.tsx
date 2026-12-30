@@ -67,8 +67,11 @@ export function AdminCategoriesSection({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const nextDefaultOrder = useMemo(() => {
-    if (sortedCategories.length === 0) return 0;
-    return Math.max(...sortedCategories.map((c) => c.order)) + 1;
+    const orders = sortedCategories
+      .map((c) => Number(c.order))
+      .filter((n) => Number.isFinite(n));
+    if (orders.length === 0) return 0;
+    return Math.max(...orders) + 1;
   }, [sortedCategories]);
 
   const [form, setForm] = useState<CategoryFormState>({
@@ -306,7 +309,7 @@ export function AdminCategoriesSection({
             Category Management
           </h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Manage Homepage filter tabs and Game Management categories in real time ({isCategoriesDbBacked ? 'synced to RTDB' : 'using defaults until saved'}).
+            Manage Homepage filter tabs and Game Management categories in real time ({isCategoriesDbBacked ? 'synced live' : 'using defaults until saved'}).
           </p>
         </div>
 
@@ -589,7 +592,7 @@ export function AdminCategoriesSection({
             Storefront Categories ({sortedCategories.length})
           </p>
           <p className="text-[11px] text-slate-500">
-            Saved under <code className="font-mono-tabular">settings/categories</code>
+            Synced live to storefront category tabs
           </p>
         </div>
 

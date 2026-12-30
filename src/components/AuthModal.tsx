@@ -50,11 +50,23 @@ export function AuthModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  const clearAuthFields = () => {
+    setFullName('');
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setErrorMsg(null);
+    setInfoMsg(null);
+  };
+
   useEffect(() => {
     if (open) {
       setMode(initialMode);
       setErrorMsg(null);
       setInfoMsg(null);
+    } else {
+      clearAuthFields();
     }
   }, [open, initialMode]);
 
@@ -71,8 +83,7 @@ export function AuthModal({
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);
-    setErrorMsg(null);
-    setInfoMsg(null);
+    clearAuthFields();
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
@@ -228,8 +239,6 @@ export function AuthModal({
           // Ignore network errors from optional Google userinfo fallback
         }
       }
-
-      console.log('Google sign-in user email:', resolvedEmail || userCredential.user.email);
 
       const profile = await ensureUserProfile(
         userCredential.user,

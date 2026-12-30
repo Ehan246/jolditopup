@@ -40,6 +40,7 @@ import type {
   TopupProduct,
   UserProfile,
 } from '../types/store';
+import type { AppView } from '../components/Navbar';
 
 export const PRIMARY_ADMIN_EMAIL = 'gamerehan65@gmail.com';
 export const DEFAULT_SITE_TITLE =
@@ -882,6 +883,22 @@ export function formatBdtDecimals(amount: number): string {
   })}`;
 }
 
+export function getMinProductPrice(packages: TopupPackage[]): number | null {
+  if (!Array.isArray(packages) || packages.length === 0) {
+    return null;
+  }
+  const active = getActiveSortedPackages(packages);
+  const source = active.length > 0 ? active : packages;
+  const prices = source
+    .map((p) => Number(p.priceBdt))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+
+  if (prices.length === 0) {
+    return null;
+  }
+  return Math.min(...prices);
+}
+
 export function formatPackagePriceRange(packages: TopupPackage[]): string {
   const active = getActiveSortedPackages(packages);
   const source = active.length > 0 ? active : packages;
@@ -1337,22 +1354,37 @@ export function isAdminAccessAllowed(
   return isRealtimeAdmin === true;
 }
 
-export function resolveRouteViewFromUrl(
+export interface ResolvedRouteState {
+  view: AppView;
+  productId?: string;
+  orderId?: string;
+}
+
+function extractTrailingRouteSegment(
+  rawSource: string,
+  lowercasePrefix: string
+): string | undefined {
+  if (!rawSource.toLowerCase().startsWith(lowercasePrefix)) {
+    return undefined;
+  }
+  const segment = rawSource.slice(lowercasePrefix.length).split('/')[0]?.trim();
+  if (!segment) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+export function resolveRouteStateFromUrl(
   pathname: string,
   hash: string,
   search: string
-):
-  | 'home'
-  | 'admin'
-  | 'admin-login'
-  | 'payment-success'
-  | 'payment'
-  | 'checkout'
-  | 'cart'
-  | 'wallet'
-  | PolicyKey {
-  const cleanPath = (pathname || '').trim().toLowerCase().replace(/\/+$/, '') || '/';
-  const cleanHash = (hash || '').trim().toLowerCase();
+): ResolvedRouteState {
+  const rawPath = (pathname || '').trim().replace(/\/+$/, '') || '/';
+  const cleanPath = rawPath.toLowerCase();
+  const rawHash = (hash || '').trim();
+  const cleanHash = rawHash.toLowerCase();
   const normalizedSearch = (search || '').replace(/\?(?=.)/g, (m, offset) =>
     offset === 0 ? '?' : '&'
   );
@@ -1366,7 +1398,7 @@ export function resolveRouteViewFromUrl(
     cleanHash.startsWith('#admin-login/') ||
     viewParam === 'admin-login'
   ) {
-    return 'admin-login';
+    return { view: 'admin-login' };
   }
 
   if (
@@ -1376,7 +1408,7 @@ export function resolveRouteViewFromUrl(
     cleanHash.startsWith('#admin/') ||
     viewParam === 'admin'
   ) {
-    return 'admin';
+    return { view: 'admin' };
   }
 
   if (
@@ -1384,9 +1416,31 @@ export function resolveRouteViewFromUrl(
     cleanPath.startsWith('/payment/success/') ||
     cleanHash === '#payment/success' ||
     cleanHash.startsWith('#payment/success/') ||
+    cleanPath === '/payment-success' ||
+    cleanPath.startsWith('/payment-success/') ||
+    cleanHash === '#payment-success' ||
+    cleanHash.startsWith('#payment-success/') ||
     viewParam === 'payment-success'
   ) {
-    return 'payment-success';
+    return { view: 'payment-success' };
+  }
+
+  if (
+    cleanPath === '/order-success' ||
+    cleanPath.startsWith('/order-success/') ||
+    cleanHash === '#order-success' ||
+    cleanHash.startsWith('#order-success/') ||
+    viewParam === 'order-success'
+  ) {
+    const orderId =
+      extractTrailingRouteSegment(rawHash, '#order-success/') ||
+      extractTrailingRouteSegment(rawPath, '/order-success/') ||
+      (params.get('orderId') ||
+        (viewParam === 'order-success' ? params.get('id') : '') ||
+        '')
+        .trim() ||
+      undefined;
+    return { view: 'order-success', orderId };
   }
 
   if (
@@ -1396,7 +1450,7 @@ export function resolveRouteViewFromUrl(
     cleanHash.startsWith('#payment/') ||
     viewParam === 'payment'
   ) {
-    return 'payment';
+    return { view: 'payment' };
   }
 
   if (
@@ -1406,7 +1460,7 @@ export function resolveRouteViewFromUrl(
     cleanHash.startsWith('#checkout/') ||
     viewParam === 'checkout'
   ) {
-    return 'checkout';
+    return { view: 'checkout' };
   }
 
   if (
@@ -1416,7 +1470,17 @@ export function resolveRouteViewFromUrl(
     cleanHash.startsWith('#cart/') ||
     viewParam === 'cart'
   ) {
-    return 'cart';
+    return { view: 'cart' };
+  }
+
+  if (
+    cleanPath === '/orders' ||
+    cleanPath.startsWith('/orders/') ||
+    cleanHash === '#orders' ||
+    cleanHash.startsWith('#orders/') ||
+    viewParam === 'orders'
+  ) {
+    return { view: 'orders' };
   }
 
   if (
@@ -1426,7 +1490,46 @@ export function resolveRouteViewFromUrl(
     cleanHash.startsWith('#wallet/') ||
     viewParam === 'wallet'
   ) {
-    return 'wallet';
+    return { view: 'wallet' };
+  }
+
+  if (
+    cleanPath === '/profile' ||
+    cleanPath.startsWith('/profile/') ||
+    cleanHash === '#profile' ||
+    cleanHash.startsWith('#profile/') ||
+    viewParam === 'profile'
+  ) {
+    return { view: 'profile' };
+  }
+
+  if (
+    cleanPath === '/support' ||
+    cleanPath.startsWith('/support/') ||
+    cleanHash === '#support' ||
+    cleanHash.startsWith('#support/') ||
+    viewParam === 'support'
+  ) {
+    return { view: 'support' };
+  }
+
+  if (
+    cleanPath === '/product' ||
+    cleanPath.startsWith('/product/') ||
+    cleanHash === '#product' ||
+    cleanHash.startsWith('#product/') ||
+    viewParam === 'product'
+  ) {
+    const productId =
+      extractTrailingRouteSegment(rawHash, '#product/') ||
+      extractTrailingRouteSegment(rawPath, '/product/') ||
+      (params.get('productId') ||
+        params.get('product') ||
+        (viewParam === 'product' ? params.get('id') : '') ||
+        '')
+        .trim() ||
+      undefined;
+    return { view: 'product', productId };
   }
 
   const policyRoutes: PolicyKey[] = ['terms', 'refund', 'privacy', 'about'];
@@ -1438,11 +1541,70 @@ export function resolveRouteViewFromUrl(
       cleanHash.startsWith(`#${policy}/`) ||
       viewParam === policy
     ) {
-      return policy;
+      return { view: policy };
     }
   }
 
-  return 'home';
+  return { view: 'home' };
+}
+
+export function resolveRouteViewFromUrl(
+  pathname: string,
+  hash: string,
+  search: string
+): AppView {
+  return resolveRouteStateFromUrl(pathname, hash, search).view;
+}
+
+export function buildRouteUrlForView(
+  view: AppView,
+  options?: {
+    productId?: string;
+    orderId?: string;
+    currentPathname?: string;
+    currentHash?: string;
+    currentSearch?: string;
+  }
+): string {
+  if (view === 'home') {
+    return '/';
+  }
+  if (view === 'product') {
+    const pid = (options?.productId || '').trim();
+    return pid ? `/#product/${encodeURIComponent(pid)}` : '/#product';
+  }
+  if (view === 'order-success') {
+    const oid = (options?.orderId || '').trim();
+    return oid ? `/#order-success/${encodeURIComponent(oid)}` : '/#order-success';
+  }
+  if (view === 'payment-success') {
+    const search = (options?.currentSearch || '').trim();
+    return search ? `/payment/success${search}` : '/payment/success';
+  }
+  if (isPolicyRouteView(view)) {
+    return POLICY_PAGE_META[view].path;
+  }
+  if (view === 'admin') {
+    const curPath = (options?.currentPathname || '').trim();
+    const curHash = (options?.currentHash || '').trim();
+    if (
+      curPath.toLowerCase().startsWith('/admin') &&
+      !curPath.toLowerCase().startsWith('/admin-login')
+    ) {
+      return curPath;
+    }
+    if (
+      curHash.toLowerCase().startsWith('#admin') &&
+      !curHash.toLowerCase().startsWith('#admin-login')
+    ) {
+      return `/${curHash}`;
+    }
+    return '/#admin';
+  }
+  if (view === 'admin-login') {
+    return '/#admin-login';
+  }
+  return `/#${view}`;
 }
 
 export function isPolicyRouteView(view: string): view is PolicyKey {
@@ -1451,6 +1613,13 @@ export function isPolicyRouteView(view: string): view is PolicyKey {
 
 export function isAdminRouteView(view: string): boolean {
   return view === 'admin' || view === 'admin-login';
+}
+
+export function isManualPaymentOrder(
+  order: Pick<OrderRecord, 'paymentMethod'>
+): boolean {
+  const method = String(order.paymentMethod || '').trim().toLowerCase();
+  return method !== 'wallet' && method !== 'emonpay';
 }
 
 export function computeAdminOverviewStats(
@@ -1485,7 +1654,7 @@ export function computeAdminOverviewStats(
   for (const ord of orders) {
     if (ord.status === 'Pending') {
       pendingOrdersCount += 1;
-      if (ord.paymentMethod !== 'wallet') pendingManualOrders += 1;
+      if (isManualPaymentOrder(ord)) pendingManualOrders += 1;
     } else if (ord.status === 'Processing' || ord.status === 'Paid') {
       processingOrdersCount += 1;
     }
@@ -3105,6 +3274,18 @@ export function formatClearDataSummary(summary: ClearTransactionalDataSummary): 
   if (summary.couponUsages > 0) {
     parts.push(`${summary.couponUsages} coupon usage${summary.couponUsages === 1 ? '' : 's'}`);
   }
+  if ((summary.paymentTransactions ?? 0) > 0) {
+    parts.push(`${summary.paymentTransactions} payment transaction${summary.paymentTransactions === 1 ? '' : 's'}`);
+  }
+  if ((summary.paymentWebhooks ?? 0) > 0) {
+    parts.push(`${summary.paymentWebhooks} webhook log${summary.paymentWebhooks === 1 ? '' : 's'}`);
+  }
+  if ((summary.counters ?? 0) > 0) {
+    parts.push(`${summary.counters} counter${summary.counters === 1 ? '' : 's'}`);
+  }
+  if ((summary.carts ?? 0) > 0) {
+    parts.push(`${summary.carts} cart${summary.carts === 1 ? '' : 's'}`);
+  }
 
   return `Deleted ${parts.join(', ')} (${summary.totalDeleted} total documents).`;
 }
@@ -3121,9 +3302,16 @@ export function formatResetSummary(summary: FullWebsiteResetSummary): string {
   if (summary.ticketsDeleted > 0) parts.push(`${summary.ticketsDeleted} tickets`);
   if (summary.refundRequestsDeleted > 0) parts.push(`${summary.refundRequestsDeleted} refunds`);
   if (summary.couponUsagesDeleted > 0) parts.push(`${summary.couponUsagesDeleted} coupon uses`);
+  if ((summary.paymentTransactionsDeleted ?? 0) > 0) parts.push(`${summary.paymentTransactionsDeleted} payment txns`);
+  if ((summary.paymentWebhooksDeleted ?? 0) > 0) parts.push(`${summary.paymentWebhooksDeleted} webhooks`);
+  if ((summary.countersDeleted ?? 0) > 0) parts.push(`${summary.countersDeleted} counters`);
+  if ((summary.cartsDeleted ?? 0) > 0) parts.push(`${summary.cartsDeleted} carts`);
   if (summary.couponsDeleted > 0) parts.push(`${summary.couponsDeleted} coupons`);
   if (summary.usersDeleted > 0) parts.push(`${summary.usersDeleted} users`);
   if (summary.catalogProductsDeleted > 0) parts.push(`${summary.catalogProductsDeleted} games`);
+  if ((summary.siteSettingsDeleted ?? 0) > 0) parts.push(`${summary.siteSettingsDeleted} site settings`);
+  if ((summary.adminAuditLogsDeleted ?? 0) > 0) parts.push(`${summary.adminAuditLogsDeleted} audit logs`);
+  if ((summary.adminsDeleted ?? 0) > 0) parts.push(`${summary.adminsDeleted} admins`);
 
   const entityText = parts.length > 0 ? parts.join(', ') : '0 documents';
   return `Full website reset complete. Wiped ${entityText} (${summary.totalFirestoreDeleted} Firestore docs, ${summary.rtdbNodesCleared} RTDB nodes cleared). Reseeded: ${summary.reseeded ? 'Yes' : 'No'}.`;

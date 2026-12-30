@@ -219,7 +219,7 @@ export function AdminCouponsSection({
             <span>Coupon Management</span>
           </h1>
           <p className="mt-0.5 text-xs sm:text-sm text-slate-400">
-            Create and control promo codes in Firestore ·{' '}
+            Create and control promo codes ·{' '}
             <span className="font-mono-tabular text-slate-200">{activeCount}</span> active ·{' '}
             <span className="font-mono-tabular text-slate-200">{totalRedemptions}</span> total redemptions
           </p>
@@ -517,7 +517,7 @@ export function AdminCouponsSection({
       {/* Coupons List */}
       {loading && coupons.length === 0 ? (
         <div className="bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark rounded-2xl p-8 text-center text-sm text-slate-400">
-          Loading coupons from Firestore...
+          Loading coupons...
         </div>
       ) : coupons.length === 0 ? (
         <div className="bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark rounded-2xl p-10 text-center space-y-3 text-slate-300">

@@ -69,7 +69,6 @@ export function MaintenanceView({
       maintenanceRef,
       (snapshot) => {
         const data = snapshot.exists() ? snapshot.val() : null;
-        console.log('Maintenance data fetched:', data);
         setMaintenance(
           normalizeMaintenanceSettings(data, DEFAULT_MAINTENANCE_SETTINGS)
         );

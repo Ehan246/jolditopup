@@ -5,92 +5,7 @@ import type {
   PaymentMethodConfig,
 } from '../types/store';
 
-export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [
-  {
-    id: 'bkash-personal',
-    name: 'bKash Personal',
-    type: 'mfs',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/bkash.png',
-    number: '01798440210',
-    accountName: 'JoldiTopUp Digital',
-    instructions: 'Open your bKash app, choose Send Money, and send exactly the total amount to this personal number. Keep your TrxID ready.',
-    shortDescription: 'Send Money / Cash In — within 15 minutes',
-    active: true,
-    order: 1,
-  },
-  {
-    id: 'bkash-merchant',
-    name: 'bKash Merchant',
-    type: 'mfs',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/bkash.png',
-    number: '01798440211',
-    accountName: 'JoldiTopUp Store',
-    instructions: 'Open your bKash app, choose Payment / Make Payment, and pay exactly the total amount to this merchant number.',
-    shortDescription: 'Make Payment — instant verification',
-    active: true,
-    order: 2,
-  },
-  {
-    id: 'nagad-personal',
-    name: 'Nagad Personal',
-    type: 'mfs',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/nagad.png',
-    number: '01845331902',
-    accountName: 'JoldiTopUp Digital',
-    instructions: 'Open your Nagad app, choose Send Money, and send exactly the total amount to this personal number.',
-    shortDescription: 'Send Money / Cash In — 24/7 active',
-    active: true,
-    order: 3,
-  },
-  {
-    id: 'nagad-merchant',
-    name: 'Nagad Merchant',
-    type: 'mfs',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/nagad.png',
-    number: '01845331903',
-    accountName: 'JoldiTopUp Store',
-    instructions: 'Open your Nagad app, choose Merchant Pay, and pay exactly the total amount.',
-    shortDescription: 'Merchant Pay — secure automated tracking',
-    active: true,
-    order: 4,
-  },
-  {
-    id: 'rocket',
-    name: 'Rocket',
-    type: 'mfs',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/rocket.png',
-    number: '017984402107',
-    accountName: 'JoldiTopUp Digital',
-    instructions: 'Open your Rocket app or dial *322#, choose Send Money, and send the exact total amount.',
-    shortDescription: 'Send Money — DBBL Rocket network',
-    active: true,
-    order: 5,
-  },
-  {
-    id: 'bangla_qr',
-    name: 'Bangla QR',
-    type: 'qr',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/qr.png',
-    number: 'JOLDI-BDQR-01798440210',
-    accountName: 'JoldiTopUp Universal QR',
-    instructions: 'Scan the Bangla QR code using bKash, Nagad, Rocket, Upay, or any bank app, then enter your Sender Number and TrxID.',
-    shortDescription: 'Scan & Pay · Any MFS or Bank App',
-    active: true,
-    order: 6,
-  },
-  {
-    id: 'bank_transfer',
-    name: 'Bank Transfer',
-    type: 'bank',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/bank.png',
-    number: '1403892014001',
-    accountName: 'JoldiTopUp Digital (City Bank PLC)',
-    instructions: 'Bank: The City Bank PLC · Branch: Mirpur-10, Dhaka · Routing: 225262987. Transfer via NPSB/BEFTN instant.',
-    shortDescription: 'City Bank · NPSB / BEFTN Instant',
-    active: true,
-    order: 7,
-  },
-];
+export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [];
 
 export function normalizePaymentMethodsRtdb(
   raw: unknown,
@@ -147,6 +62,7 @@ export function normalizePaymentMethodsRtdb(
         : 'mfs';
 
     const logoUrl = typeof obj.logoUrl === 'string' ? obj.logoUrl.trim().slice(0, 500) : '';
+    const qrImageUrl = typeof obj.qrImageUrl === 'string' ? obj.qrImageUrl.trim().slice(0, 500) : '';
     const number = typeof obj.number === 'string' ? obj.number.trim().slice(0, 60) : '';
     const accountName = typeof obj.accountName === 'string' ? obj.accountName.trim().slice(0, 100) : '';
     const instructions = typeof obj.instructions === 'string' ? obj.instructions.trim().slice(0, 500) : '';
@@ -160,6 +76,7 @@ export function normalizePaymentMethodsRtdb(
       name: rawName,
       type,
       logoUrl,
+      ...(qrImageUrl ? { qrImageUrl } : {}),
       number,
       accountName,
       instructions,
@@ -213,64 +130,7 @@ export function validatePaymentMethodInput(
   return { valid: true };
 }
 
-export const DEFAULT_DEPOSIT_METHODS: DepositMethodConfig[] = [
-  {
-    id: 'deposit-bkash-personal',
-    name: 'bKash Personal',
-    type: 'bKash',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/bkash.png',
-    number: '01798440210',
-    accountName: 'JoldiTopUp Digital',
-    instructions: 'Send Money to this bKash personal number, then provide your sender number and TrxID.',
-    shortDescription: 'Send Money / Cash In',
-    minAmount: 100,
-    maxAmount: 25000,
-    active: true,
-    order: 1,
-  },
-  {
-    id: 'deposit-nagad-personal',
-    name: 'Nagad Personal',
-    type: 'Nagad',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/nagad.png',
-    number: '01845331902',
-    accountName: 'JoldiTopUp Digital',
-    instructions: 'Send Money to this Nagad personal number, then provide your sender number and TrxID.',
-    shortDescription: 'Send Money / Cash In',
-    minAmount: 100,
-    maxAmount: 25000,
-    active: true,
-    order: 2,
-  },
-  {
-    id: 'deposit-rocket',
-    name: 'Rocket',
-    type: 'Rocket',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/rocket.png',
-    number: '017984402107',
-    accountName: 'JoldiTopUp Digital',
-    instructions: 'Send Money to this Rocket account, then provide your sender number and TrxID.',
-    shortDescription: 'DBBL Rocket network',
-    minAmount: 200,
-    maxAmount: 25000,
-    active: true,
-    order: 3,
-  },
-  {
-    id: 'deposit-bank',
-    name: 'Bank Transfer',
-    type: 'Bank',
-    logoUrl: 'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_branding/bank.png',
-    number: '1403892014001',
-    accountName: 'JoldiTopUp Digital (City Bank PLC)',
-    instructions: 'Transfer to City Bank account, then provide your account name and reference/TrxID.',
-    shortDescription: 'City Bank · NPSB / BEFTN',
-    minAmount: 500,
-    maxAmount: 100000,
-    active: true,
-    order: 4,
-  },
-];
+export const DEFAULT_DEPOSIT_METHODS: DepositMethodConfig[] = [];
 
 export function normalizeDepositMethodsRtdb(
   raw: unknown,

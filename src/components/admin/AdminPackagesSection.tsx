@@ -341,12 +341,8 @@ export function AdminPackagesSection({
             Package Management
           </h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Create, edit, toggle, or remove top-up packages synced live under
-            Realtime Database{' '}
-            <code className="font-mono-tabular">
-              games/{activeGameId || '{gameId}'}/packages
-            </code>
-            . {!isCloudBacked && 'First edit automatically seeds the catalog.'}
+            Create, edit, toggle, or remove top-up packages synced live to the storefront.{' '}
+            {!isCloudBacked && 'First edit automatically initializes the catalog.'}
           </p>
         </div>
 
@@ -698,10 +694,7 @@ export function AdminPackagesSection({
                   {editingPkgId ? 'Edit Package' : 'Add New Package'}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Saved directly to Realtime Database{' '}
-                  <code className="font-mono-tabular">
-                    games/{form.gameId || '{gameId}'}/packages
-                  </code>
+                  Changes publish live to the selected game&apos;s top-up packages.
                 </p>
               </div>
               <button

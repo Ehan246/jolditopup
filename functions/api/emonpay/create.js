@@ -5,7 +5,6 @@ import {
   validateDepositAmount,
   allocateDiscountAcrossLines,
   buildEmonPayCreatePayload,
-  computeServerCouponDiscount,
   extractCreateTransactionId,
   generateDocId,
   generateOrderNumber,
@@ -16,7 +15,94 @@ import {
   sanitizeText,
   validateAndPriceCartItems,
 } from '../_lib/emonpayLogic.js';
+import { reserveCouponInTransaction } from '../_lib/couponReservation.js';
 import { markEmonPayFailed } from '../_lib/fulfillment.js';
+import {
+  REDACTED_CART_PLACEHOLDER,
+  encryptSensitiveOrderDetails,
+  hasSensitiveOrderDetails,
+} from '../_lib/orderCrypto.js';
+
+async function safeMarkEmonPayFailed({ fb, txnDocId, reason }) {
+  try {
+    await markEmonPayFailed({ fb, txnDocId, reason });
+  } catch (cleanupErr) {
+    console.error('[emonpay/create] failed to mark transaction Failed:', {
+      txnDocId,
+      error: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr),
+    });
+  }
+}
+
+async function callEmonPayCreateApi({ apiKey, payload, fb, txnDocId, type, amount }) {
+  let mpRes;
+  let mpBody = {};
+  try {
+    mpRes = await fetch(`${EMONPAY_BASE_URL}/api/payment/create`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'API-KEY': apiKey,
+      },
+      body: JSON.stringify(payload),
+    });
+    mpBody = await mpRes.json().catch(() => ({}));
+  } catch (networkErr) {
+    const reason =
+      networkErr instanceof Error && networkErr.message
+        ? `Network error contacting EmonPay: ${networkErr.message}`.slice(0, 240)
+        : 'Network error contacting EmonPay.';
+    console.error('[emonpay/create] network error:', {
+      type,
+      orderId: txnDocId,
+      amount,
+      error: networkErr instanceof Error ? networkErr.message : String(networkErr),
+    });
+    await safeMarkEmonPayFailed({ fb, txnDocId, reason });
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: 'Unable to reach payment gateway right now. Please try again.' },
+        502
+      ),
+    };
+  }
+
+  const paymentUrl = String(mpBody?.payment_url || mpBody?.data?.payment_url || '').trim();
+  const createTxnId = extractCreateTransactionId(mpBody);
+
+  console.log('[emonpay/create] fields:', Object.keys(mpBody?.data || mpBody || {}).join(','), {
+    type,
+    orderId: txnDocId,
+    httpStatus: mpRes.status,
+    amount,
+    metadataSent: Boolean(payload.metadata?.order_id),
+    hasTxnId: Boolean(createTxnId),
+  });
+
+  if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
+    const reason =
+      mpBody?.message ||
+      mpBody?.error ||
+      `EmonPay create returned ${mpRes.status}`;
+    await safeMarkEmonPayFailed({ fb, txnDocId, reason });
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error:
+            mpBody?.message ||
+            mpBody?.error ||
+            'Unable to initialize EmonPay checkout session. Please try again.',
+        },
+        502
+      ),
+    };
+  }
+
+  return { ok: true, paymentUrl, createTxnId };
+}
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -129,154 +215,232 @@ export async function onRequestPost(context) {
       );
     }
 
-    // 5. Validate optional coupon on server
+    // 5. Encrypt any sensitive account fields (fail closed if key missing) before opening transaction
     const couponCode = sanitizeText(body.couponCode, 32).toUpperCase();
-    let discountBdt = 0;
-    let appliedCouponCode = '';
-
-    if (couponCode) {
-      const couponSnap = await fb.fsGetDoc('coupons', couponCode);
-      if (!couponSnap.exists) {
-        return jsonResponse({ error: `Coupon "${couponCode}" was not found.` }, 400);
-      }
-      const usages = await fb.fsRunQuery({
-        from: [{ collectionId: 'couponUsages' }],
-        where: {
-          compositeFilter: {
-            op: 'AND',
-            filters: [
+    const base64EncryptionKey = String(env?.ORDER_FIELD_ENCRYPTION_KEY || '').trim();
+    const preparedLineDetails = [];
+    for (const line of priced.pricedLines) {
+      if (line.orderDetails && typeof line.orderDetails === 'object') {
+        const hasRedacted = Object.values(line.orderDetails).some(
+          (val) => String(val ?? '').trim() === REDACTED_CART_PLACEHOLDER
+        );
+        if (hasRedacted) {
+          return jsonResponse(
+            {
+              error:
+                'One or more account password fields need to be re-entered before completing checkout.',
+            },
+            400
+          );
+        }
+        if (hasSensitiveOrderDetails(line.orderDetails)) {
+          if (!base64EncryptionKey) {
+            return jsonResponse(
               {
-                fieldFilter: {
-                  field: { fieldPath: 'couponCode' },
-                  op: 'EQUAL',
-                  value: { stringValue: couponCode },
-                },
+                error:
+                  'Server encryption key is not configured. Please contact support before submitting account password fields.',
               },
-              {
-                fieldFilter: {
-                  field: { fieldPath: 'userId' },
-                  op: 'EQUAL',
-                  value: { stringValue: authUser.uid },
-                },
-              },
-            ],
-          },
-        },
-        limit: 100,
-      });
-
-      const couponEval = computeServerCouponDiscount({
-        couponDoc: couponSnap.data,
-        subtotalBdt: priced.subtotalBdt,
-        userRedemptionCount: usages.length,
-      });
-      if (!couponEval.valid) {
-        return jsonResponse({ error: couponEval.error }, 400);
+              503
+            );
+          }
+          try {
+            const encrypted = await encryptSensitiveOrderDetails({
+              orderDetails: line.orderDetails,
+              base64Key: base64EncryptionKey,
+            });
+            if (encrypted.encryptedPayload && encrypted.encryptedPayload.length > 7800) {
+              return jsonResponse(
+                { error: 'Submitted credential details exceed the maximum supported size.' },
+                400
+              );
+            }
+            preparedLineDetails.push({
+              orderDetails: encrypted.maskedDetails,
+              orderDetailsEncrypted: encrypted.encryptedPayload,
+            });
+          } catch (encErr) {
+            console.error('[emonpay/create] encryption error:', {
+              message: encErr instanceof Error ? encErr.message : String(encErr),
+            });
+            return jsonResponse(
+              { error: 'Unable to securely encrypt submitted account credentials.' },
+              503
+            );
+          }
+          continue;
+        }
       }
-      discountBdt = couponEval.discountBdt;
-      appliedCouponCode = couponEval.couponCode;
+      preparedLineDetails.push({
+        orderDetails: line.orderDetails || null,
+        orderDetailsEncrypted: null,
+      });
     }
 
-    const linesWithDiscounts = allocateDiscountAcrossLines(priced.pricedLines, discountBdt);
-    const totalPayableBdt = linesWithDiscounts.reduce((sum, l) => sum + l.finalAmountBdt, 0);
-
-    if (!Number.isFinite(totalPayableBdt) || totalPayableBdt < 1) {
-      return jsonResponse(
-        {
-          error:
-            'Payable total after discount is ৳0. Complete ৳0 orders using another available method.',
-        },
-        400
-      );
-    }
-
-    // 6. Persist Pending orders + recentFeed + paymentTransactions BEFORE calling EmonPay
+    // 6. Atomically reserve optional coupon + persist Pending orders + recentFeed + paymentTransactions
     const orderNumber = generateOrderNumber();
-    const orderIds = [];
-    const writes = [];
-    const customerAlias = maskCustomerName(cusName);
-
-    linesWithDiscounts.forEach((line, index) => {
-      const orderId = generateDocId('ord');
-      orderIds.push(orderId);
-      const lineOrderNumber =
-        linesWithDiscounts.length > 1 ? `${orderNumber}-${index + 1}` : orderNumber;
-      const packageLabel =
-        line.quantity > 1 ? `${line.packageLabel} ×${line.quantity}` : line.packageLabel;
-
-      const orderDoc = {
-        orderNumber: lineOrderNumber.slice(0, 32),
-        userId: authUser.uid,
-        userEmail: cusEmail,
-        customerName: cusName,
-        productId: line.productId,
-        productTitle: line.productTitle,
-        packageId: line.packageId,
-        packageLabel: sanitizeText(packageLabel, 100),
-        amountBdt: line.finalAmountBdt,
-        playerUid: line.playerUid,
-        zoneId: line.zoneId,
-        ...(line.orderDetails ? { orderDetails: line.orderDetails } : {}),
-        ...(appliedCouponCode && line.discountBdt > 0
-          ? { couponCode: appliedCouponCode, discountBdt: line.discountBdt }
-          : {}),
-        billingEmail: cusEmail,
-        ...(billingPhone ? { billingPhone } : {}),
-        ...(billingAddress ? { billingAddress } : {}),
-        paymentMethod: 'emonpay',
-        senderNumber: 'EmonPay Auto',
-        trxId: 'PENDING',
-        paymentTxnId: '',
-        status: 'Pending',
-      };
-
-      writes.push(fb.makeSetWrite('orders', orderId, orderDoc, ['createdAt', 'updatedAt']));
-      writes.push(
-        fb.makeSetWrite(
-          'recentFeed',
-          `feed_${orderId}`,
-          {
-            userId: authUser.uid,
-            orderId,
-            orderNumber: lineOrderNumber.slice(0, 32),
-            customerAlias,
-            productTitle: line.productTitle,
-            packageLabel: sanitizeText(packageLabel, 100),
-            amountBdt: line.finalAmountBdt,
-            status: 'Pending',
-          },
-          ['createdAt', 'updatedAt']
-        )
-      );
-    });
-
+    const orderIds = priced.pricedLines.map(() => generateDocId('ord'));
     const primaryOrderId = orderIds[0];
-    writes.push(
-      fb.makeSetWrite(
-        'paymentTransactions',
-        primaryOrderId,
-        {
+    const customerAlias = maskCustomerName(cusName);
+    let totalPayableBdt = 0;
+
+    let committed = false;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const txId = await fb.fsBeginTransaction();
+      try {
+        const reservation = await reserveCouponInTransaction({
+          fb,
+          txId,
+          couponCode,
+          userId: authUser.uid,
           orderId: primaryOrderId,
           orderNumber,
-          orderIds,
-          userId: authUser.uid,
-          customerName: cusName,
-          customerEmail: cusEmail,
-          gateway: 'emonpay',
-          amount: totalPayableBdt,
           subtotalBdt: priced.subtotalBdt,
-          discountBdt,
-          couponCode: appliedCouponCode,
-          currency: 'BDT',
-          txnId: '',
-          status: 'Pending',
-          processed: false,
-        },
-        ['createdAt', 'updatedAt']
-      )
-    );
+          usageStatus: 'reserved',
+        });
 
-    await fb.fsCommit(writes);
+        if (!reservation.valid) {
+          await fb.fsRollback(txId);
+          return jsonResponse(
+            { error: reservation.error || 'Coupon is no longer valid.' },
+            reservation.statusCode || 400
+          );
+        }
+
+        const discountBdt = reservation.discountBdt;
+        const appliedCouponCode = reservation.couponCode;
+        const linesWithDiscounts = allocateDiscountAcrossLines(priced.pricedLines, discountBdt);
+        totalPayableBdt = linesWithDiscounts.reduce((sum, l) => sum + l.finalAmountBdt, 0);
+
+        if (!Number.isFinite(totalPayableBdt) || totalPayableBdt < 1) {
+          await fb.fsRollback(txId);
+          return jsonResponse(
+            {
+              error:
+                'Payable total after discount is ৳0. Complete ৳0 orders using another available method.',
+            },
+            400
+          );
+        }
+
+        const writes = [];
+        if (reservation.writes.length > 0) {
+          writes.push(...reservation.writes);
+        }
+
+        linesWithDiscounts.forEach((line, index) => {
+          const orderId = orderIds[index];
+          const lineOrderNumber =
+            linesWithDiscounts.length > 1 ? `${orderNumber}-${index + 1}` : orderNumber;
+          const packageLabel =
+            line.quantity > 1 ? `${line.packageLabel} ×${line.quantity}` : line.packageLabel;
+          const secured = preparedLineDetails[index] || {
+            orderDetails: null,
+            orderDetailsEncrypted: null,
+          };
+
+          const orderDoc = {
+            orderNumber: lineOrderNumber.slice(0, 32),
+            userId: authUser.uid,
+            userEmail: cusEmail,
+            customerName: cusName,
+            productId: line.productId,
+            productTitle: line.productTitle,
+            packageId: line.packageId,
+            packageLabel: sanitizeText(packageLabel, 100),
+            amountBdt: line.finalAmountBdt,
+            playerUid: line.playerUid,
+            zoneId: line.zoneId,
+            ...(secured.orderDetails ? { orderDetails: secured.orderDetails } : {}),
+            ...(secured.orderDetailsEncrypted
+              ? { orderDetailsEncrypted: secured.orderDetailsEncrypted }
+              : {}),
+            ...(appliedCouponCode && line.discountBdt > 0
+              ? { couponCode: appliedCouponCode, discountBdt: line.discountBdt }
+              : {}),
+            billingEmail: cusEmail,
+            ...(billingPhone ? { billingPhone } : {}),
+            ...(billingAddress ? { billingAddress } : {}),
+            paymentMethod: 'emonpay',
+            senderNumber: 'EmonPay Auto',
+            trxId: 'PENDING',
+            paymentTxnId: '',
+            status: 'Pending',
+          };
+
+          writes.push(
+            fb.makeSetWrite('orders', orderId, orderDoc, ['createdAt', 'updatedAt'], {
+              exists: false,
+            })
+          );
+          writes.push(
+            fb.makeSetWrite(
+              'recentFeed',
+              `feed_${orderId}`,
+              {
+                userId: authUser.uid,
+                orderId,
+                orderNumber: lineOrderNumber.slice(0, 32),
+                customerAlias,
+                productTitle: line.productTitle,
+                packageLabel: sanitizeText(packageLabel, 100),
+                amountBdt: line.finalAmountBdt,
+                status: 'Pending',
+              },
+              ['createdAt', 'updatedAt'],
+              { exists: false }
+            )
+          );
+        });
+
+        writes.push(
+          fb.makeSetWrite(
+            'paymentTransactions',
+            primaryOrderId,
+            {
+              orderId: primaryOrderId,
+              orderNumber,
+              orderIds,
+              userId: authUser.uid,
+              customerName: cusName,
+              customerEmail: cusEmail,
+              gateway: 'emonpay',
+              amount: totalPayableBdt,
+              subtotalBdt: priced.subtotalBdt,
+              discountBdt,
+              couponCode: appliedCouponCode,
+              couponReserved: Boolean(appliedCouponCode),
+              couponUsageId: reservation.usageDocId || '',
+              currency: 'BDT',
+              txnId: '',
+              status: 'Pending',
+              processed: false,
+            },
+            ['createdAt', 'updatedAt'],
+            { exists: false }
+          )
+        );
+
+        await fb.fsCommit(writes, txId);
+        committed = true;
+        break;
+      } catch (txErr) {
+        await fb.fsRollback(txId);
+        if (
+          (txErr.code === 'ABORTED' || txErr.code === 'ALREADY_EXISTS' || txErr.status === 409) &&
+          attempt < 2
+        ) {
+          continue;
+        }
+        throw txErr;
+      }
+    }
+
+    if (!committed) {
+      return jsonResponse(
+        { error: 'Unable to initialize order due to high concurrency. Please try again.' },
+        503
+      );
+    }
 
     // 7. Call EmonPay Create API
     const reqUrl = new URL(request.url);
@@ -288,47 +452,24 @@ export async function onRequestPost(context) {
       origin: reqUrl.origin,
     });
 
-    const mpRes = await fetch(`${EMONPAY_BASE_URL}/api/payment/create`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'API-KEY': apiKey,
-      },
-      body: JSON.stringify(emonPayload),
-    });
-
-    const mpBody = await mpRes.json().catch(() => ({}));
-    const paymentUrl = String(
-      mpBody?.payment_url || mpBody?.data?.payment_url || ''
-    ).trim();
-    const createTxnId = extractCreateTransactionId(mpBody);
-
-    console.log('[emonpay/create] fields:', Object.keys(mpBody?.data || mpBody || {}).join(','), {
+    const createRes = await callEmonPayCreateApi({
+      apiKey,
+      payload: emonPayload,
+      fb,
+      txnDocId: primaryOrderId,
       type: 'order',
-      orderId: primaryOrderId,
-      httpStatus: mpRes.status,
       amount: totalPayableBdt,
-      metadataSent: Boolean(emonPayload.metadata?.order_id),
-      hasTxnId: Boolean(createTxnId),
     });
-
-    if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
-      await markEmonPayFailed({
-        fb,
-        txnDocId: primaryOrderId,
-        reason: mpBody?.message || mpBody?.error || `EmonPay create returned ${mpRes.status}`,
-      });
-      return jsonResponse(
-        {
-          error:
-            mpBody?.message ||
-            mpBody?.error ||
-            'Unable to initialize EmonPay checkout session. Please try again.',
-        },
-        502
+    if (!createRes.ok) {
+      return (
+        createRes.response ||
+        jsonResponse(
+          { error: 'Unable to initialize EmonPay checkout session. Please try again.' },
+          502
+        )
       );
     }
+    const { paymentUrl, createTxnId } = createRes;
 
     if (createTxnId) {
       try {
@@ -411,29 +552,24 @@ async function createDeposit({
     type: 'deposit',
   });
 
-  const mpRes = await fetch(`${EMONPAY_BASE_URL}/api/payment/create`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'API-KEY': apiKey },
-    body: JSON.stringify(createPayload),
-  });
-  const mpBody = await mpRes.json().catch(() => ({}));
-  const paymentUrl = String(mpBody?.payment_url || mpBody?.data?.payment_url || '').trim();
-  const createTxnId = extractCreateTransactionId(mpBody);
-
-  console.log('[emonpay/create] fields:', Object.keys(mpBody?.data || mpBody || {}).join(','), {
+  const createRes = await callEmonPayCreateApi({
+    apiKey,
+    payload: createPayload,
+    fb,
+    txnDocId: depositId,
     type: 'deposit',
-    orderId: depositId,
-    httpStatus: mpRes.status,
     amount: check.amount,
-    metadataSent: Boolean(createPayload.metadata?.order_id),
-    hasTxnId: Boolean(createTxnId),
   });
-
-  if (!mpRes.ok || !paymentUrl.startsWith('https://')) {
-    const reason = mpBody?.message || mpBody?.error || 'Unable to start EmonPay checkout.';
-    await markEmonPayFailed({ fb, txnDocId: depositId, reason });
-    return jsonResponse({ error: reason }, 502);
+  if (!createRes.ok) {
+    return (
+      createRes.response ||
+      jsonResponse(
+        { error: 'Unable to start EmonPay checkout.' },
+        502
+      )
+    );
   }
+  const { paymentUrl, createTxnId } = createRes;
 
   if (createTxnId) {
     try {

@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "couponUsages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "couponCode", "order": "ASCENDING" },
+        { "fieldPath": "userId", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

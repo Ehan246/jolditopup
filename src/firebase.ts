@@ -18,16 +18,25 @@ declare global {
 
 const app = initializeApp(firebaseConfig);
 
-if (typeof window !== 'undefined' && import.meta.env.DEV) {
+const firebaseClientEnv = (
+  import.meta as {
+    env?: Record<string, string | boolean | undefined> & { DEV?: boolean };
+  }
+).env;
+
+if (typeof window !== 'undefined' && firebaseClientEnv?.DEV === true) {
   self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
 }
+
+const recaptchaSiteKey =
+  (typeof firebaseClientEnv?.VITE_RECAPTCHA_SITE_KEY === 'string'
+    ? firebaseClientEnv.VITE_RECAPTCHA_SITE_KEY.trim()
+    : '') || '6LdF7U4uAAAAAGFBJ4VXHIOL1b5LXxl5a1_l1DWf';
 
 export const appCheck: AppCheck | null =
   typeof window !== 'undefined'
     ? initializeAppCheck(app, {
-        provider: new ReCaptchaEnterpriseProvider(
-          '6LdF7U4uAAAAAGFBJ4VXHIOL1b5LXxl5a1_l1DWf'
-        ),
+        provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
         isTokenAutoRefreshEnabled: true,
       })
     : null;

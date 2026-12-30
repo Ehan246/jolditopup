@@ -93,40 +93,7 @@ export const DEFAULT_CATEGORIES: StoreCategory[] = [
   },
 ];
 
-export const MFS_CHANNELS: MfsChannel[] = [
-  {
-    id: 'bkash',
-    name: 'bKash',
-    accountType: 'Merchant / Send Money',
-    merchantNumber: '01798-440210',
-    colorClass: 'bg-rose-600',
-    badgeText: 'bK',
-  },
-  {
-    id: 'nagad',
-    name: 'Nagad',
-    accountType: 'Personal Send Money',
-    merchantNumber: '01845-331902',
-    colorClass: 'bg-orange-600',
-    badgeText: 'Ng',
-  },
-  {
-    id: 'rocket',
-    name: 'Rocket',
-    accountType: 'Personal Send Money',
-    merchantNumber: '01798-4402107',
-    colorClass: 'bg-[#8c3494]',
-    badgeText: 'Rk',
-  },
-  {
-    id: 'upay',
-    name: 'Upay',
-    accountType: 'Personal Send Money',
-    merchantNumber: '01922-884105',
-    colorClass: 'bg-sky-600',
-    badgeText: 'Up',
-  },
-];
+export const MFS_CHANNELS: MfsChannel[] = [];
 
 export const CATALOG_PRODUCTS: TopupProduct[] = [
   // SPECIAL OFFERS

@@ -71,7 +71,13 @@ export function AdminOverviewSection({
   );
 
   const maxSales = useMemo(
-    () => Math.max(100, ...series.map((pt) => pt.salesBdt)),
+    () =>
+      Math.max(
+        100,
+        ...series.map((pt) =>
+          Number.isFinite(Number(pt.salesBdt)) ? Number(pt.salesBdt) : 0
+        )
+      ),
     [series]
   );
 

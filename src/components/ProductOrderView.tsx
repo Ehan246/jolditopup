@@ -688,6 +688,7 @@ export function ProductOrderView({
                                       ? 'number'
                                       : 'text'
                                 }
+                                autoComplete={sf.type === 'password' ? 'new-password' : 'off'}
                                 value={val}
                                 onChange={(e) =>
                                   setAccountOptionValues((prev) => ({
@@ -763,6 +764,7 @@ export function ProductOrderView({
                                   ? 'number'
                                   : 'text'
                             }
+                            autoComplete={field.type === 'password' ? 'new-password' : 'off'}
                             value={val}
                             onChange={(e) =>
                               setCustomValues((prev) => ({

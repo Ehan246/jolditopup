@@ -8,6 +8,7 @@ import type {
   UserProfile,
 } from '../types/store';
 import { validateMinOrderAmount } from './orderLogic';
+import { isSensitiveOrderDetailKey, REDACTED_CART_PLACEHOLDER } from './cartLogic';
 import { DEFAULT_PAYMENT_METHODS } from './paymentGatewayUtils';
 
 export type CheckoutStepNumber = 1 | 2 | 3;
@@ -162,9 +163,13 @@ export function extractCartItemOrderDisplay(
     if (!matchedAccountType && ACCOUNT_TYPE_KEY_REGEX.test(key)) {
       matchedAccountType = value.trim();
     } else {
-      const displayValue = /password|passcode|pin/i.test(key)
-        ? '••••••••'
-        : value.trim();
+      const cleanVal = value.trim();
+      const displayValue =
+        cleanVal === REDACTED_CART_PLACEHOLDER
+          ? 'Re-enter required'
+          : isSensitiveOrderDetailKey(key)
+            ? '••••••••'
+            : cleanVal;
       remainingDetails.push([key.trim(), displayValue]);
     }
   }
@@ -345,6 +350,7 @@ export interface DynamicCheckoutPaymentOption {
   name: string;
   type: PaymentGatewayType;
   logoUrl: string;
+  qrImageUrl?: string;
   number: string;
   accountName: string;
   instructions: string;
@@ -356,6 +362,30 @@ export interface DynamicCheckoutPaymentOption {
   senderLabel: string;
   senderPlaceholder: string;
   trxPlaceholder: string;
+}
+
+export function resolveGatewayQrImageUrl(
+  method: Pick<PaymentMethodConfig, 'logoUrl' | 'qrImageUrl'> | null | undefined
+): string {
+  if (!method) return '';
+  const candidates = [method.qrImageUrl, method.logoUrl];
+  for (const candidate of candidates) {
+    const val = typeof candidate === 'string' ? candidate.trim() : '';
+    if (!val || val.length > 2000) continue;
+    const lower = val.toLowerCase();
+    if (
+      lower.startsWith('javascript:') ||
+      lower.startsWith('data:') ||
+      lower.startsWith('vbscript:') ||
+      lower.startsWith('file:')
+    ) {
+      continue;
+    }
+    if (/^https?:\/\//i.test(val) || val.startsWith('/')) {
+      return val;
+    }
+  }
+  return '';
 }
 
 function resolveGatewayVisualStyle(
@@ -465,7 +495,15 @@ export function buildDynamicPaymentOptions(
       : DEFAULT_PAYMENT_METHODS;
 
   return [...source]
-    .filter((m) => m && m.active !== false && m.type !== 'wallet' && m.id !== 'wallet')
+    .filter((m) => {
+      if (!m || m.active === false || m.type === 'wallet' || m.id === 'wallet') {
+        return false;
+      }
+      if (m.type === 'qr' && !resolveGatewayQrImageUrl(m)) {
+        return false;
+      }
+      return true;
+    })
     .sort((a, b) => {
       const orderA = Number.isFinite(a.order) ? a.order : 999;
       const orderB = Number.isFinite(b.order) ? b.order : 999;

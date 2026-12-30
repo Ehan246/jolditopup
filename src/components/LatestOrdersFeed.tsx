@@ -1,3 +1,4 @@
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import type { FeedItem, OrderStatus } from '../types/store';
 import { formatBdt, resolveFeedCustomerAlias, selectLatestFeedItems } from '../utils/orderLogic';
 import { SkeletonRow } from './Skeletons';
@@ -5,6 +6,8 @@ import { SkeletonRow } from './Skeletons';
 interface LatestOrdersFeedProps {
   items: FeedItem[];
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 function getFeedStatusClass(status: OrderStatus): string {
@@ -27,6 +30,8 @@ function getFeedStatusClass(status: OrderStatus): string {
 export function LatestOrdersFeed({
   items,
   loading = false,
+  error = null,
+  onRetry,
 }: LatestOrdersFeedProps) {
   const latestItems = selectLatestFeedItems(items, 10);
 
@@ -60,6 +65,27 @@ export function LatestOrdersFeed({
           {Array.from({ length: 5 }).map((_, idx) => (
             <SkeletonRow key={idx} variant="feed" />
           ))}
+        </div>
+      ) : error && latestItems.length === 0 ? (
+        <div
+          role="alert"
+          data-testid="feed-error-banner"
+          className="mt-4 p-4 rounded-xl bg-rose-950/35 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 text-xs text-rose-200">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
         </div>
       ) : latestItems.length === 0 ? (
         <p className="py-6 text-center text-xs text-slate-400">

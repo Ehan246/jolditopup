@@ -1,14 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Calendar,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  ClipboardCopy,
+  Copy,
   CreditCard,
   Filter,
   Gamepad2,
+  Loader2,
+  Lock,
   RefreshCw,
   RotateCcw,
   Search,
@@ -38,7 +43,16 @@ import {
   paginateItems,
   resolveEffectiveOrderStatus,
 } from '../../utils/adminLogic';
+import {
+  ENCRYPTED_DETAIL_PLACEHOLDER,
+  isSensitiveOrderDetailKey,
+  PURGED_DETAIL_PLACEHOLDER,
+} from '../../utils/cartLogic';
 import { formatPaymentMethodLabel } from '../../utils/checkoutLogic';
+import {
+  extractOrderCredentials,
+  formatOrderCredentialsForClipboard,
+} from '../../utils/orderCopyFormat';
 import { formatBdt } from '../../utils/orderLogic';
 import { SkeletonRow } from '../Skeletons';
 
@@ -50,6 +64,16 @@ interface AdminOrdersSectionProps {
   loading?: boolean;
   onUpdateStatus: (orderId: string, nextStatus: OrderStatus) => Promise<void>;
   onFixFeedNames?: () => Promise<number>;
+  onRevealCredential?: (
+    orderId: string,
+    fieldLabel: string,
+    action: 'reveal' | 'copy'
+  ) => Promise<string>;
+  onCopyOrderDetails?: (order: OrderRecord) => Promise<void>;
+  onCopyCredentials?: (
+    order: OrderRecord,
+    cachedSecrets?: Record<string, string>
+  ) => Promise<void>;
 }
 
 const EDITABLE_STATUSES: OrderStatus[] = [
@@ -101,6 +125,31 @@ const SORT_OPTIONS: Array<{ id: OrderSortOption; label: string }> = [
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
+function isTransientDecryptError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  if (
+    msg.includes('purged') ||
+    msg.includes('not present') ||
+    msg.includes('not configured') ||
+    msg.includes('invalid')
+  ) {
+    return false;
+  }
+  return (
+    msg.includes('network') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('abort') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('504') ||
+    msg.includes('temporar') ||
+    msg.includes('unable to reveal') ||
+    msg.includes('unable to decrypt')
+  );
+}
+
 function formatDateTime(ts: number): string {
   return new Date(ts).toLocaleString('en-US', {
     month: 'short',
@@ -137,6 +186,9 @@ export function AdminOrdersSection({
   loading = false,
   onUpdateStatus,
   onFixFeedNames,
+  onRevealCredential,
+  onCopyOrderDetails,
+  onCopyCredentials,
 }: AdminOrdersSectionProps) {
   const [filters, setFilters] = useState<AdminOrderFilterCriteria>(
     DEFAULT_ADMIN_ORDER_FILTERS
@@ -148,6 +200,21 @@ export function AdminOrdersSection({
   const [fixingFeedNames, setFixingFeedNames] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // In-memory only decrypted secrets (loaded automatically for visible orders, audit-logged server-side)
+  const [revealedSecrets, setRevealedSecrets] = useState<Record<string, string>>({});
+  const [decryptingKeys, setDecryptingKeys] = useState<Record<string, boolean>>({});
+  const [decryptErrors, setDecryptErrors] = useState<Record<string, string>>({});
+  const [copyingCredsOrderId, setCopyingCredsOrderId] = useState<string | null>(null);
+  const [copyingOrderId, setCopyingOrderId] = useState<string | null>(null);
+  const attemptedDecryptKeysRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const handleFixFeedNamesClick = async () => {
     if (!onFixFeedNames || fixingFeedNames) return;
@@ -164,13 +231,170 @@ export function AdminOrdersSection({
     }
   };
 
-  const handleCopyDetail = async (text: string, key: string) => {
+  const handleCopyCredentialsClick = async (ord: OrderRecord) => {
+    if (copyingCredsOrderId === ord.id) return;
+    setCopyingCredsOrderId(ord.id);
+    setErrorMsg(null);
+    const copyKey = `order-creds-${ord.id}`;
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
+      if (onCopyCredentials) {
+        const orderSecrets: Record<string, string> = {};
+        const prefix = `${ord.id}::`;
+        for (const [k, v] of Object.entries(revealedSecrets)) {
+          if (k.startsWith(prefix)) {
+            orderSecrets[k] = v;
+          }
+        }
+        await onCopyCredentials(ord, orderSecrets);
+      } else {
+        const formatted = formatOrderCredentialsForClipboard({
+          order: ord,
+          decryptedValues: revealedSecrets,
+          decryptingKeys,
+          decryptErrors,
+          hasRevealHandler: Boolean(onRevealCredential),
+        });
+        await navigator.clipboard.writeText(formatted);
+      }
+      setCopiedKey(copyKey);
       window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      setCopiedKey(key);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to copy account details.'
+      );
+    } finally {
+      setCopyingCredsOrderId(null);
+    }
+  };
+
+  const renderCredentialsBox = (ord: OrderRecord, compact: boolean) => {
+    if (!ord.orderDetails || Object.keys(ord.orderDetails).length === 0) return null;
+    const creds = extractOrderCredentials({
+      order: ord,
+      decryptedValues: revealedSecrets,
+      decryptingKeys,
+      decryptErrors,
+      hasRevealHandler: Boolean(onRevealCredential),
+    });
+    const hasAnyLine =
+      Boolean(creds.accountType) ||
+      Boolean(creds.email) ||
+      creds.hasPasswordField ||
+      creds.extraFields.length > 0;
+    if (!hasAnyLine) return null;
+
+    const copyKey = `order-creds-${ord.id}`;
+    const isCopied = copiedKey === copyKey;
+    const isCopying = copyingCredsOrderId === ord.id;
+    const canCopy = Boolean(creds.accountType) || Boolean(creds.email) || creds.hasPasswordField;
+
+    return (
+      <div
+        className={`bg-slate-950/90 border border-slate-800/90 rounded-lg ${
+          compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3 py-2.5 space-y-2'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="text-[10px] font-bold text-[var(--primary-accent-light)] uppercase tracking-wider">
+              Account Details
+            </span>
+            {ord.orderDetailsEncrypted && (
+              <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 font-semibold">
+                <Lock className="w-2.5 h-2.5" aria-hidden="true" /> Encrypted
+              </span>
+            )}
+            {!ord.orderDetailsEncrypted && ord.orderDetailsPurgedAtMs ? (
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-semibold">
+                Purged
+              </span>
+            ) : null}
+          </div>
+          {canCopy && (
+            <button
+              type="button"
+              disabled={isCopying}
+              onClick={() => void handleCopyCredentialsClick(ord)}
+              title="Copy Account Type, Email, and Password"
+              className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-slate-100 hover:text-white bg-[var(--primary-dark)]/80 hover:bg-[var(--primary-dark)] border border-slate-700 px-2 py-0.5 rounded cursor-pointer disabled:opacity-50"
+            >
+              {isCopying ? (
+                <Loader2 className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
+              ) : isCopied ? (
+                <Check className="w-2.5 h-2.5 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Copy className="w-2.5 h-2.5" aria-hidden="true" />
+              )}
+              <span>{isCopied ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
+        </div>
+
+        <div className={`space-y-1 font-mono ${compact ? 'text-[11px]' : 'text-xs'}`}>
+          {creds.accountType && (
+            <div className="break-words">
+              <span className="text-slate-400 font-sans">Account Type: </span>
+              <span className="text-slate-100 select-all">{creds.accountType}</span>
+            </div>
+          )}
+          {creds.email && (
+            <div className="break-all">
+              <span className="text-slate-400 font-sans">Email: </span>
+              <span className="text-slate-100 select-all">{creds.email}</span>
+            </div>
+          )}
+          {creds.hasPasswordField && (
+            <div className="break-all">
+              <span className="text-slate-400 font-sans">Password: </span>
+              {creds.passwordState === 'plaintext' ? (
+                <span className="text-amber-300 select-all">{creds.passwordDisplayValue}</span>
+              ) : creds.passwordState === 'decrypting' ? (
+                <span className="inline-flex items-center gap-1 text-slate-400 italic font-sans">
+                  <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  <span>Decrypting...</span>
+                </span>
+              ) : creds.passwordState === 'purged' ? (
+                <span
+                  title={ord.orderDetailsPurgeNote || 'Purged after fulfillment'}
+                  className="text-slate-400 italic"
+                >
+                  [PURGED]
+                </span>
+              ) : (
+                <span className="text-rose-300 italic">[Unavailable]</span>
+              )}
+            </div>
+          )}
+          {creds.extraFields.map((extra) => (
+            <div key={extra.label} className="break-all">
+              <span className="text-slate-400 font-sans">{extra.label}: </span>
+              <span className="text-slate-200 select-all">{extra.value}</span>
+            </div>
+          ))}
+        </div>
+
+        {ord.orderDetailsPurgeNote && !ord.orderDetailsEncrypted && (
+          <p className="text-[10px] text-slate-500">{ord.orderDetailsPurgeNote}</p>
+        )}
+      </div>
+    );
+  };
+
+  const handleCopyAllDetailsClick = async (ord: OrderRecord) => {
+    if (!onCopyOrderDetails || copyingOrderId === ord.id) return;
+    setCopyingOrderId(ord.id);
+    setErrorMsg(null);
+    try {
+      await onCopyOrderDetails(ord);
+      const copyKey = `order-all-${ord.id}`;
+      setCopiedKey(copyKey);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to copy order details.'
+      );
+    } finally {
+      setCopyingOrderId(null);
     }
   };
 
@@ -232,6 +456,62 @@ export function AdminOrdersSection({
     () => paginateItems(filteredAndSorted, currentPage, pageSize),
     [filteredAndSorted, currentPage, pageSize]
   );
+
+  // Automatically decrypt encrypted password fields for orders on the current page.
+  // Server-side /api/orders/reveal-field logs REVEAL_ORDER_CREDENTIAL on every decryption.
+  useEffect(() => {
+    if (!onRevealCredential) return;
+    const targets: Array<{ orderId: string; label: string; secretKey: string }> = [];
+    for (const ord of pagination.items) {
+      if (!ord.orderDetails || !ord.orderDetailsEncrypted) continue;
+      for (const [label, val] of Object.entries(ord.orderDetails)) {
+        const strVal = String(val ?? '');
+        if (strVal === PURGED_DETAIL_PLACEHOLDER) continue;
+        const isEncrypted =
+          strVal === ENCRYPTED_DETAIL_PLACEHOLDER ||
+          (isSensitiveOrderDetailKey(label) && Boolean(ord.orderDetailsEncrypted));
+        if (!isEncrypted) continue;
+        const secretKey = `${ord.id}::${label}`;
+        if (attemptedDecryptKeysRef.current.has(secretKey)) continue;
+        attemptedDecryptKeysRef.current.add(secretKey);
+        targets.push({ orderId: ord.id, label, secretKey });
+      }
+    }
+    if (targets.length === 0) return;
+
+    setDecryptingKeys((prev) => {
+      const next = { ...prev };
+      for (const t of targets) next[t.secretKey] = true;
+      return next;
+    });
+
+    void Promise.all(
+      targets.map(async ({ orderId, label, secretKey }) => {
+        try {
+          const value = await onRevealCredential(orderId, label, 'reveal');
+          if (!isMountedRef.current) return;
+          setRevealedSecrets((prev) => ({ ...prev, [secretKey]: value }));
+        } catch (err) {
+          if (isTransientDecryptError(err)) {
+            attemptedDecryptKeysRef.current.delete(secretKey);
+          }
+          if (!isMountedRef.current) return;
+          const message =
+            err instanceof Error ? err.message : 'Unable to decrypt credential.';
+          setDecryptErrors((prev) => ({ ...prev, [secretKey]: message }));
+        } finally {
+          if (isMountedRef.current) {
+            setDecryptingKeys((prev) => {
+              if (!prev[secretKey]) return prev;
+              const next = { ...prev };
+              delete next[secretKey];
+              return next;
+            });
+          }
+        }
+      })
+    );
+  }, [pagination.items, onRevealCredential]);
 
   const updateFilter = <K extends keyof AdminOrderFilterCriteria>(
     key: K,
@@ -669,6 +949,25 @@ export function AdminOrdersSection({
                             : ''}
                         </p>
                       )}
+                      {onCopyOrderDetails && (
+                        <button
+                          type="button"
+                          disabled={copyingOrderId === ord.id}
+                          onClick={() => void handleCopyAllDetailsClick(ord)}
+                          className="mt-1.5 inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold rounded-lg border border-slate-700 bg-slate-800/90 hover:bg-slate-700 text-slate-200 cursor-pointer disabled:opacity-50"
+                        >
+                          {copyingOrderId === ord.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                          ) : copiedKey === `order-all-${ord.id}` ? (
+                            <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                          ) : (
+                            <ClipboardCopy className="w-3 h-3 text-[var(--primary-accent-light)]" aria-hidden="true" />
+                          )}
+                          <span>
+                            {copiedKey === `order-all-${ord.id}` ? 'Copied' : 'Copy Order Details'}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -706,34 +1005,8 @@ export function AdminOrdersSection({
                       </dd>
                     </div>
                     {ord.orderDetails && Object.keys(ord.orderDetails).length > 0 && (
-                      <div className="col-span-2 pt-2 mt-1 border-t border-slate-800 space-y-1.5">
-                        <p className="text-[10px] font-bold text-[var(--primary-accent-light)] uppercase tracking-wider">
-                          Submitted Dynamic Details:
-                        </p>
-                        {Object.entries(ord.orderDetails).map(([label, val]) => {
-                          const isSensitive = /password|secret|code|2fa|pin/i.test(label);
-                          const detailKey = `${ord.id}-m-${label}`;
-                          return (
-                            <div
-                              key={label}
-                              className="flex items-center justify-between gap-2 text-xs bg-slate-950/80 rounded px-2.5 py-1.5"
-                            >
-                              <span className="text-slate-400 font-medium">{label}:</span>
-                              <div className="flex items-center gap-2">
-                                <span className={`font-mono ${isSensitive ? 'text-amber-300' : 'text-slate-200'}`}>
-                                  {isSensitive ? '••••••••' : val}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleCopyDetail(val, detailKey)}
-                                  className="text-[11px] font-semibold text-[var(--primary-accent-light)] hover:text-white bg-[var(--primary-dark)]/80 px-2 py-0.5 rounded cursor-pointer"
-                                >
-                                  {copiedKey === detailKey ? 'Copied' : 'Copy'}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                      <div className="col-span-2 pt-2 mt-1 border-t border-slate-800">
+                        {renderCredentialsBox(ord, false)}
                       </div>
                     )}
                   </dl>
@@ -815,7 +1088,29 @@ export function AdminOrdersSection({
                         className="hover:bg-slate-800/40 transition-colors"
                       >
                         <td className="py-3 px-3.5 font-mono-tabular font-bold text-white whitespace-nowrap">
-                          #{ord.orderNumber}
+                          <div>#{ord.orderNumber}</div>
+                          {onCopyOrderDetails && (
+                            <button
+                              type="button"
+                              disabled={copyingOrderId === ord.id}
+                              onClick={() => void handleCopyAllDetailsClick(ord)}
+                              title="Copy formatted order details (audit logged)"
+                              className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-sans font-semibold rounded-md border border-slate-700 bg-slate-800/90 hover:bg-slate-700 text-slate-200 cursor-pointer disabled:opacity-50"
+                            >
+                              {copyingOrderId === ord.id ? (
+                                <Loader2 className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
+                              ) : copiedKey === `order-all-${ord.id}` ? (
+                                <Check className="w-2.5 h-2.5 text-emerald-400" aria-hidden="true" />
+                              ) : (
+                                <ClipboardCopy className="w-2.5 h-2.5 text-[var(--primary-accent-light)]" aria-hidden="true" />
+                              )}
+                              <span>
+                                {copiedKey === `order-all-${ord.id}`
+                                  ? 'Copied'
+                                  : 'Copy Order Details'}
+                              </span>
+                            </button>
+                          )}
                         </td>
                         <td className="py-3 px-3.5 max-w-[170px]">
                           <p className="font-semibold text-slate-100 truncate">
@@ -839,31 +1134,8 @@ export function AdminOrdersSection({
                             {ord.zoneId ? ` (${ord.zoneId})` : ''}
                           </div>
                           {ord.orderDetails && Object.keys(ord.orderDetails).length > 0 && (
-                            <div className="mt-1.5 pt-1.5 border-t border-slate-800 space-y-1 max-w-xs">
-                              {Object.entries(ord.orderDetails).map(([label, val]) => {
-                                const isSensitive = /password|secret|code|2fa|pin/i.test(label);
-                                const detailKey = `${ord.id}-d-${label}`;
-                                return (
-                                  <div
-                                    key={label}
-                                    className="flex items-center justify-between gap-2 text-[11px] bg-slate-950/90 rounded px-2 py-1"
-                                  >
-                                    <span className="text-slate-400">{label}:</span>
-                                    <div className="flex items-center gap-1.5">
-                                      <span className={`font-mono ${isSensitive ? 'text-amber-300' : 'text-slate-200'}`}>
-                                        {isSensitive ? '••••••••' : val}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => void handleCopyDetail(val, detailKey)}
-                                        className="text-[10px] font-semibold text-[var(--primary-accent-light)] hover:text-white bg-[var(--primary-dark)]/80 px-1.5 py-0.5 rounded cursor-pointer"
-                                      >
-                                        {copiedKey === detailKey ? 'Copied' : 'Copy'}
-                                      </button>
-                                    </div>
-                                  </div>
-                                );
-                              })}
+                            <div className="mt-1.5 max-w-xs">
+                              {renderCredentialsBox(ord, true)}
                             </div>
                           )}
                         </td>

@@ -214,7 +214,7 @@ export function AdminDepositMethodsSection({
             Wallet Deposit Methods Management
           </h2>
           <p className="text-sm text-slate-400 mt-1">
-            Configure MFS, Bank, and Upay accounts used by customers when adding money to their wallet. Saved to Realtime Database at <code className="text-[var(--primary-light)]">settings/depositMethods</code>.
+            Configure MFS, Bank, and Upay accounts used by customers when adding money to their wallet. Changes sync live to the Wallet Add Money page.
           </p>
         </div>
         <button

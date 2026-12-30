@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { MFS_CHANNELS } from '../data/catalog';
 import { submitCartCheckout } from '../services/storeService';
 import type {
   CartItem,
@@ -34,8 +33,10 @@ import { formatCheckoutInstructions } from '../utils/adminLogic';
 import {
   calculateCartTotals,
   DEFAULT_COUPONS,
+  isSensitiveOrderDetailKey,
   MAX_ITEM_QUANTITY,
   normalizeCouponCode,
+  REDACTED_CART_PLACEHOLDER,
   validateCouponForSubtotal,
 } from '../utils/cartLogic';
 import { validateDynamicCoupon } from '../utils/couponLogic';
@@ -131,7 +132,7 @@ export function CartView({
   } | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState<boolean>(false);
 
-  const activeChannels = (mfsChannels ?? MFS_CHANNELS).filter(
+  const activeChannels = (mfsChannels ?? []).filter(
     (c) => c.isActive !== false
   );
   const minOrderBdt = Math.max(1, generalSettings?.minOrderAmountBdt ?? 1);
@@ -140,7 +141,7 @@ export function CartView({
     user?.displayName || ''
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>(
-    user ? 'wallet' : (activeChannels[0]?.id ?? 'bkash')
+    user ? 'wallet' : (activeChannels[0]?.id ?? 'wallet')
   );
   const [senderNumber, setSenderNumber] = useState<string>('');
   const [trxId, setTrxId] = useState<string>('');
@@ -162,8 +163,8 @@ export function CartView({
   }, [user?.displayName, customerName]);
 
   useEffect(() => {
-    if (!user && paymentMethod === 'wallet') {
-      setPaymentMethod(activeChannels[0]?.id ?? 'bkash');
+    if (!user && paymentMethod === 'wallet' && activeChannels[0]?.id) {
+      setPaymentMethod(activeChannels[0].id);
     }
   }, [user, paymentMethod, activeChannels]);
 
@@ -568,7 +569,15 @@ export function CartView({
                         {detailEntries.length > 0 && (
                           <p className="text-[11px] text-slate-400 truncate">
                             {detailEntries
-                              .map(([k, v]) => `${k}: ${v}`)
+                              .map(([k, v]) => {
+                                if (v === REDACTED_CART_PLACEHOLDER) {
+                                  return `${k}: Re-enter at checkout`;
+                                }
+                                if (isSensitiveOrderDetailKey(k)) {
+                                  return `${k}: ••••••••`;
+                                }
+                                return `${k}: ${v}`;
+                              })
                               .join(' · ')}
                           </p>
                         )}
@@ -910,6 +919,11 @@ export function CartView({
                         );
                       })}
                     </div>
+                    {activeChannels.length === 0 && (
+                      <p className="text-[11px] text-slate-400">
+                        Manual MFS payment channels are unavailable right now. Use Wallet or proceed to full checkout.
+                      </p>
+                    )}
                   </div>
 
                   {activeChannel && (

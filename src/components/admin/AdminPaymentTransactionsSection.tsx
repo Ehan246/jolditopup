@@ -57,12 +57,15 @@ export function AdminPaymentTransactionsSection({
     return transactions.filter((txn) => {
       if (statusFilter !== 'all' && txn.status !== statusFilter) return false;
       if (!q) return true;
+      const displayTxnId = (txn.txnId || txn.paymentTxnId || '').toLowerCase();
+      const displayEmail = (txn.customerEmail || txn.userEmail || '').toLowerCase();
       return (
         txn.orderId.toLowerCase().includes(q) ||
         txn.orderNumber.toLowerCase().includes(q) ||
-        (txn.paymentTxnId ?? '').toLowerCase().includes(q) ||
+        displayTxnId.includes(q) ||
         txn.customerName.toLowerCase().includes(q) ||
-        (txn.userEmail ?? '').toLowerCase().includes(q)
+        displayEmail.includes(q) ||
+        (txn.gatewayStatus || txn.status || '').toLowerCase().includes(q)
       );
     });
   }, [transactions, searchQuery, statusFilter]);
@@ -245,54 +248,75 @@ export function AdminPaymentTransactionsSection({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80 text-xs">
-                {filtered.map((txn) => (
-                  <tr
-                    key={txn.id}
-                    className="hover:bg-slate-800/40 transition-colors"
-                  >
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <p className="font-mono-tabular font-bold text-white">
-                        #{txn.orderNumber || txn.orderId}
-                      </p>
-                      <p className="font-mono-tabular text-[11px] text-slate-400">
-                        {txn.orderId}
-                      </p>
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap text-slate-200">
-                      {txn.type === 'deposit' ? 'Deposit' : 'Order'}
-                    </td>
-                    <td className="py-3 px-4 font-mono-tabular text-slate-200 whitespace-nowrap">
-                      {txn.paymentTxnId || (
-                        <span className="text-slate-500">Awaiting callback</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 max-w-[180px]">
-                      <p className="font-semibold text-slate-100 truncate">
-                        {txn.customerName}
-                      </p>
-                      {txn.userEmail && (
-                        <p className="text-[11px] text-slate-400 truncate">
-                          {txn.userEmail}
+                {filtered.map((txn) => {
+                  const displayTxnId = txn.txnId || txn.paymentTxnId || '';
+                  const displayEmail = txn.customerEmail || txn.userEmail || '';
+                  const displayStatus = txn.status || 'Pending';
+                  const hasDistinctGatewayStatus =
+                    Boolean(txn.gatewayStatus) &&
+                    txn.gatewayStatus!.toLowerCase() !== displayStatus.toLowerCase();
+                  return (
+                    <tr
+                      key={txn.id}
+                      className="hover:bg-slate-800/40 transition-colors"
+                    >
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <p className="font-mono-tabular font-bold text-white">
+                          #{txn.orderNumber || txn.orderId}
                         </p>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 font-mono-tabular font-bold text-right whitespace-nowrap text-[var(--primary-accent-light)]">
-                      {formatBdt(txn.paidAmount ?? txn.amountBdt)}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${getTxnBadgeClass(
-                          txn.status
-                        )}`}
-                      >
-                        {txn.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-mono-tabular text-slate-400 whitespace-nowrap">
-                      {formatTxnTime(txn.paidAtMs || txn.createdAtMs)}
-                    </td>
-                  </tr>
-                ))}
+                        <p className="font-mono-tabular text-[11px] text-slate-400">
+                          {txn.orderId}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-200">
+                        {txn.type === 'deposit' ? 'Deposit' : 'Order'}
+                      </td>
+                      <td className="py-3 px-4 font-mono-tabular text-slate-200 whitespace-nowrap">
+                        {displayTxnId ||
+                          (displayStatus === 'Pending' ? (
+                            <span className="text-slate-500">Awaiting callback</span>
+                          ) : (
+                            <span
+                              className="text-slate-500"
+                              title={txn.failureReason || undefined}
+                            >
+                              —
+                            </span>
+                          ))}
+                      </td>
+                      <td className="py-3 px-4 max-w-[180px]">
+                        <p className="font-semibold text-slate-100 truncate">
+                          {txn.customerName}
+                        </p>
+                        {displayEmail && (
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {displayEmail}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono-tabular font-bold text-right whitespace-nowrap text-[var(--primary-accent-light)]">
+                        {formatBdt(txn.paidAmount ?? txn.amountBdt)}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${getTxnBadgeClass(
+                            displayStatus
+                          )}`}
+                        >
+                          {displayStatus}
+                        </span>
+                        {hasDistinctGatewayStatus && (
+                          <p className="mt-0.5 text-[10px] text-slate-400">
+                            Gateway: {txn.gatewayStatus}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono-tabular text-slate-400 whitespace-nowrap">
+                        {formatTxnTime(txn.paidAtMs || txn.createdAtMs)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

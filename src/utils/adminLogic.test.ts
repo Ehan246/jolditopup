@@ -1967,7 +1967,8 @@ test('Footer Useful Links, policy routes (/terms, /refund, /privacy, /about), da
       onSavePolicies: async () => {},
     })
   );
-  assert.match(adminPoliciesHtml, /settings\/policies/);
+  assert.match(adminPoliciesHtml, /Useful Links &amp; Policy Pages/);
+  assert.doesNotMatch(adminPoliciesHtml, /settings\/policies|RTDB/);
   assert.match(adminPoliciesHtml, /name="terms"/);
   assert.match(adminPoliciesHtml, /name="refund"/);
   assert.match(adminPoliciesHtml, /name="privacy"/);
@@ -1986,7 +1987,7 @@ test('Footer Useful Links, policy routes (/terms, /refund, /privacy, /about), da
     })
   );
   assert.match(siteSettingsHtml, /Policies &amp; About Content/);
-  assert.match(siteSettingsHtml, /settings\/policies/);
+  assert.doesNotMatch(siteSettingsHtml, /settings\/policies|RTDB/);
   assert.match(siteSettingsHtml, /name="policy-terms"/);
   assert.match(siteSettingsHtml, /name="policy-refund"/);
   assert.match(siteSettingsHtml, /name="policy-privacy"/);
@@ -2094,7 +2095,8 @@ test('Dedicated Package Management section, RTDB serialization, and separated Ga
     })
   );
   assert.match(packagesHtml, /Package Management/);
-  assert.match(packagesHtml, /games\/ff-diamond-bd\/packages/);
+  assert.match(packagesHtml, /synced live to the storefront/);
+  assert.doesNotMatch(packagesHtml, /games\/ff-diamond-bd\/packages|RTDB/);
   assert.match(packagesHtml, /\+ Add Package/);
   assert.match(packagesHtml, /id="package-game-filter"/);
   assert.match(packagesHtml, /Free Fire Diamonds BD \(2 packs\)/);
@@ -2300,7 +2302,7 @@ test('COD Seller Bangladesh ProductOrderView, sorted active packages, price rang
     })
   );
   assert.match(adminHtml, /Game Description \(Global Product Instructions\)/);
-  assert.match(adminHtml, /settings\/gameDescription/);
+  assert.doesNotMatch(adminHtml, /settings\/gameDescription|RTDB/);
   assert.match(adminHtml, /name="game-description-warning"/);
   assert.match(adminHtml, /name="game-description-content"/);
   assert.match(adminHtml, /Save Game Description/);
@@ -2508,7 +2510,7 @@ test('Site Settings Theme Colour presets, hex normalization/validation, RTDB rul
     })
   );
   assert.match(html, /Theme Colour/);
-  assert.match(html, /settings\/themeColor/);
+  assert.doesNotMatch(html, /settings\/themeColor|RTDB/);
   assert.match(html, /type="color"/);
   assert.match(html, /name="theme-color-hex"/);
   assert.match(html, /value="#059669"/);
@@ -2735,7 +2737,7 @@ test('Site Settings SEO Settings normalizer, validation, fallback resolution, do
     })
   );
   assert.match(adminHtml, /SEO Settings/);
-  assert.match(adminHtml, /settings\/seo/);
+  assert.doesNotMatch(adminHtml, /settings\/seo|RTDB/);
   assert.match(adminHtml, /name="seo-meta-title"/);
   assert.match(adminHtml, /value="Custom Admin Meta Title"/);
   assert.match(adminHtml, /name="seo-meta-description"/);
@@ -2844,7 +2846,7 @@ test('Glass Effect theme system: normalization, CSS variables, RTDB rules, style
     })
   );
   assert.match(html, /Glass Effect/);
-  assert.match(html, /settings\/glassEffect/);
+  assert.doesNotMatch(html, /settings\/glassEffect|RTDB/);
   assert.match(html, /Glass Intensity/);
   assert.match(html, /type="range"/);
   assert.match(html, /Light/);
@@ -2915,7 +2917,479 @@ test('EmonPay route resolution (/payment/success), Paid/Failed counts, and reven
   assert.equal(stats.processingOrdersCount, 1);
 });
 
+test('getMinProductPrice guards empty, inactive, and invalid package arrays without returning Infinity', async () => {
+  const { getMinProductPrice } = await import('./adminLogic.ts');
 
+  assert.equal(getMinProductPrice([]), null);
+  assert.equal(
+    getMinProductPrice([
+      { id: 'bad1', label: 'Broken', priceBdt: Number.NaN, isActive: true },
+      { id: 'bad2', label: 'Negative', priceBdt: -10, isActive: true },
+    ]),
+    null
+  );
+  assert.equal(
+    getMinProductPrice([
+      { id: 'inactive', label: 'Old', priceBdt: 25, isActive: false },
+      { id: 'active1', label: 'Weekly', priceBdt: 165, isActive: true },
+      { id: 'active2', label: 'Diamond', priceBdt: 95, isActive: true },
+    ]),
+    95
+  );
+  assert.equal(
+    getMinProductPrice([{ id: 'only-inactive', label: 'Old', priceBdt: 50, isActive: false }]),
+    50
+  );
+});
 
+test('resolveRouteStateFromUrl, resolveRouteViewFromUrl, and buildRouteUrlForView cover all SPA views', async () => {
+  const {
+    buildRouteUrlForView,
+    resolveRouteStateFromUrl,
+    resolveRouteViewFromUrl,
+  } = await import('./adminLogic.ts');
+
+  assert.equal(resolveRouteViewFromUrl('/', '#orders', ''), 'orders');
+  assert.equal(resolveRouteViewFromUrl('/orders', '', ''), 'orders');
+  assert.equal(resolveRouteViewFromUrl('/', '', '?view=orders'), 'orders');
+
+  assert.equal(resolveRouteViewFromUrl('/', '#profile', ''), 'profile');
+  assert.equal(resolveRouteViewFromUrl('/profile', '', ''), 'profile');
+
+  assert.equal(resolveRouteViewFromUrl('/', '#support', ''), 'support');
+  assert.equal(resolveRouteViewFromUrl('/support', '', ''), 'support');
+
+  assert.equal(resolveRouteViewFromUrl('/', '#wallet', ''), 'wallet');
+  assert.equal(resolveRouteViewFromUrl('/', '#cart', ''), 'cart');
+
+  assert.deepEqual(
+    resolveRouteStateFromUrl('/', '#product/FreeFire-BD', ''),
+    { view: 'product', productId: 'FreeFire-BD' }
+  );
+  assert.deepEqual(
+    resolveRouteStateFromUrl('/product/pubg-uc-bd', '', ''),
+    { view: 'product', productId: 'pubg-uc-bd' }
+  );
+  assert.deepEqual(
+    resolveRouteStateFromUrl('/', '', '?view=product&id=codm-cp'),
+    { view: 'product', productId: 'codm-cp' }
+  );
+
+  assert.deepEqual(
+    resolveRouteStateFromUrl('/', '#order-success/ORD_991A', ''),
+    { view: 'order-success', orderId: 'ORD_991A' }
+  );
+  assert.deepEqual(
+    resolveRouteStateFromUrl('/', '#order-success', ''),
+    { view: 'order-success', orderId: undefined }
+  );
+  assert.deepEqual(
+    resolveRouteStateFromUrl('/order-success/ORD_77', '', ''),
+    { view: 'order-success', orderId: 'ORD_77' }
+  );
+
+  assert.equal(buildRouteUrlForView('home'), '/');
+  assert.equal(buildRouteUrlForView('cart'), '/#cart');
+  assert.equal(buildRouteUrlForView('orders'), '/#orders');
+  assert.equal(buildRouteUrlForView('profile'), '/#profile');
+  assert.equal(buildRouteUrlForView('wallet'), '/#wallet');
+  assert.equal(buildRouteUrlForView('support'), '/#support');
+  assert.equal(
+    buildRouteUrlForView('product', { productId: 'ff-diamond-bd' }),
+    '/#product/ff-diamond-bd'
+  );
+  assert.equal(
+    buildRouteUrlForView('order-success', { orderId: 'ord_123' }),
+    '/#order-success/ord_123'
+  );
+  assert.equal(buildRouteUrlForView('terms'), '/terms');
+  assert.equal(buildRouteUrlForView('admin-login'), '/#admin-login');
+});
+
+test('HeroCarousel omits hardcoded ff-diamond-bd fallback and LatestOrdersFeed / WalletView / CheckoutView render DB error retry banners without fake MFS defaults', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { HeroCarousel } = await import('../components/HeroCarousel.tsx');
+  const { LatestOrdersFeed } = await import('../components/LatestOrdersFeed.tsx');
+  const { WalletView } = await import('../components/WalletView.tsx');
+  const { CheckoutView } = await import('../components/CheckoutView.tsx');
+  const { MFS_CHANNELS, INITIAL_FEED_ITEMS } = await import('../data/catalog.ts');
+  const { DEFAULT_PAYMENT_METHODS, DEFAULT_DEPOSIT_METHODS } = await import(
+    './paymentGatewayUtils.ts'
+  );
+  const { buildDynamicPaymentOptions } = await import('./checkoutLogic.ts');
+  const { createEmptyCartState, addItemToCartState, createCartItemFromSelection } =
+    await import('./cartLogic.ts');
+
+  assert.equal(MFS_CHANNELS.length, 0);
+  assert.equal(INITIAL_FEED_ITEMS.length, 0);
+  assert.equal(DEFAULT_PAYMENT_METHODS.length, 0);
+  assert.equal(DEFAULT_DEPOSIT_METHODS.length, 0);
+  assert.equal(buildDynamicPaymentOptions([]).length, 0);
+
+  const heroSlideNoLink = renderToStaticMarkup(
+    React.createElement(HeroCarousel, {
+      slides: [
+        {
+          id: 'slide-1',
+          eyebrow: 'Promo',
+          title: 'Mega Sale',
+          subtitle: 'Top up fast',
+          ctaLabel: 'Shop',
+          targetProductId: '',
+          redirectLink: '',
+          imageUrl: '',
+        },
+      ],
+      loading: false,
+      onSelectProduct: () => {},
+      onNavigate: () => {},
+    })
+  );
+  assert.doesNotMatch(heroSlideNoLink, /ff-diamond-bd/);
+  assert.doesNotMatch(heroSlideNoLink, />Shop</);
+
+  const feedErrHtml = renderToStaticMarkup(
+    React.createElement(LatestOrdersFeed, {
+      items: [],
+      loading: false,
+      error: 'Unable to load recent orders from the server. Please retry.',
+      onRetry: () => {},
+    })
+  );
+  assert.match(feedErrHtml, /data-testid="feed-error-banner"/);
+  assert.match(feedErrHtml, /Retry/);
+
+  const sampleUser = {
+    uid: 'user-err-1',
+    email: 'player@example.com',
+    emailVerified: true,
+    displayName: 'Player One',
+  } as unknown as import('firebase/auth').User;
+
+  const walletErrHtml = renderToStaticMarkup(
+    React.createElement(WalletView, {
+      user: sampleUser,
+      walletBalance: 0,
+      depositMethods: [],
+      depositMethodsLoading: false,
+      depositMethodsError: 'Unable to load deposit methods right now.',
+      onRetryDepositMethods: () => {},
+      orders: [],
+      deposits: [],
+      onDepositCompleted: () => {},
+    })
+  );
+  assert.match(walletErrHtml, /data-testid="wallet-deposit-error-banner"/);
+  assert.match(walletErrHtml, /Retry/);
+  assert.doesNotMatch(walletErrHtml, /01798440210|01845331902/);
+
+  let cart = createEmptyCartState();
+  cart = addItemToCartState(
+    cart,
+    createCartItemFromSelection({
+      product: {
+        id: 'ff-diamond-bd',
+        slug: 'ff-diamond-bd',
+        title: 'Free Fire Diamond (BD)',
+        subtitle: 'Instant UID Delivery',
+        category: 'games',
+        categoryLabel: 'Shooter Games',
+        deliverySpeed: '~10 Sec',
+        inputKind: 'uid',
+        inputLabel: 'Player UID',
+        inputPlaceholder: 'Enter UID',
+        accentFrom: '#4f46e5',
+        accentTo: '#7c3aed',
+        iconKey: 'diamond',
+        instructions: ['Enter Player ID'],
+        packages: [{ id: 'ff-115', label: '115 Diamond', priceBdt: 85, isActive: true }],
+      },
+      pkg: { id: 'ff-115', label: '115 Diamond', priceBdt: 85, isActive: true },
+      quantity: 1,
+      playerUid: '2448910532',
+    })
+  );
+
+  const checkoutErrHtml = renderToStaticMarkup(
+    React.createElement(CheckoutView, {
+      cart,
+      user: sampleUser,
+      profile: {
+        uid: 'user-err-1',
+        email: 'player@example.com',
+        displayName: 'Player One',
+        phone: '01712345678',
+        address: 'Dhaka',
+        walletBalance: 0,
+        role: 'user',
+        isBanned: false,
+      },
+      walletBalance: 0,
+      paymentMethods: [],
+      paymentMethodsLoading: false,
+      paymentMethodsError: 'Unable to load payment numbers from the server.',
+      onRetryPaymentMethods: () => {},
+      initialStep: 3,
+      onBackToCart: () => {},
+      onBackToStore: () => {},
+      onGoToOrders: () => {},
+      onGoToWallet: () => {},
+      onRequestSignIn: () => {},
+      onOrdersPlaced: () => {},
+    })
+  );
+  assert.match(checkoutErrHtml, /data-testid="checkout-payment-error-banner"/);
+  assert.match(checkoutErrHtml, /Retry/);
+  assert.doesNotMatch(checkoutErrHtml, /01798440210|01845331902/);
+});
+
+test('HeroCarousel renders uncropped object-contain mobile banner fit and AdminDangerZoneSection covers all collections', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { HeroCarousel } = await import('../components/HeroCarousel.tsx');
+  const { AdminDangerZoneSection } = await import(
+    '../components/admin/AdminDangerZoneSection.tsx'
+  );
+  const { formatClearDataSummary, formatResetSummary } = await import('./adminLogic.ts');
+  const { CATALOG_PRODUCTS } = await import('../data/catalog.ts');
+  const { DEFAULT_CATALOG_SEED } = await import('../../functions/api/_lib/resetDefaults.js');
+
+  const bannerOnlyHtml = renderToStaticMarkup(
+    React.createElement(HeroCarousel, {
+      slides: [
+        {
+          id: 'banner-img-only',
+          imageUrl: 'https://example.com/banner-4-3.jpg',
+          redirectLink: 'ff-diamond-bd',
+        },
+      ],
+      loading: false,
+      onSelectProduct: () => {},
+      onNavigate: () => {},
+    })
+  );
+
+  assert.match(bannerOnlyHtml, /w-full h-auto max-h-\[340px\] object-contain object-center sm:h-full sm:max-h-none sm:object-cover/);
+  assert.doesNotMatch(bannerOnlyHtml, /relative w-full aspect-\[16\/9\] sm:aspect-auto/);
+
+  const overlayBannerHtml = renderToStaticMarkup(
+    React.createElement(HeroCarousel, {
+      slides: [
+        {
+          id: 'banner-overlay',
+          imageUrl: 'https://example.com/banner-wide.jpg',
+          eyebrow: 'Flash Sale',
+          title: 'Mega Top-Up',
+          subtitle: 'Instant BD delivery',
+          ctaLabel: 'Order',
+          redirectLink: 'pubg-mobile-uc',
+        },
+      ],
+      loading: false,
+      onSelectProduct: () => {},
+      onNavigate: () => {},
+    })
+  );
+
+  assert.match(overlayBannerHtml, /aspect-\[16\/9\]/);
+  assert.match(overlayBannerHtml, /w-full h-full object-contain sm:object-cover object-center/);
+
+  const dangerHtml = renderToStaticMarkup(
+    React.createElement(AdminDangerZoneSection, {
+      currentAdminUid: 'admin_uid_xyz',
+      ordersCount: 1,
+      depositsCount: 2,
+      ticketsCount: 3,
+      refundRequestsCount: 4,
+      onDataCleared: () => {},
+      onFullResetCompleted: () => {},
+      onNotifyToast: () => {},
+    })
+  );
+
+  assert.match(dangerHtml, /paymentTransactions/);
+  assert.match(dangerHtml, /paymentWebhooks/);
+  assert.match(dangerHtml, /counters/);
+  assert.match(dangerHtml, /carts/);
+  assert.match(dangerHtml, /adminAuditLogs/);
+
+  const purgeSummaryText = formatClearDataSummary({
+    orders: 1,
+    deposits: 0,
+    recentFeed: 0,
+    tickets: 0,
+    refundRequests: 0,
+    couponUsages: 0,
+    paymentTransactions: 2,
+    paymentWebhooks: 3,
+    counters: 1,
+    carts: 1,
+    totalDeleted: 8,
+  });
+  assert.match(purgeSummaryText, /2 payment transactions/);
+  assert.match(purgeSummaryText, /3 webhook logs/);
+
+  const resetSummaryText = formatResetSummary({
+    ordersDeleted: 1,
+    depositsDeleted: 0,
+    recentFeedDeleted: 0,
+    ticketsDeleted: 0,
+    refundRequestsDeleted: 0,
+    couponUsagesDeleted: 0,
+    paymentTransactionsDeleted: 4,
+    paymentWebhooksDeleted: 5,
+    couponsDeleted: 0,
+    usersDeleted: 2,
+    catalogProductsDeleted: 3,
+    rtdbNodesCleared: 6,
+    totalFirestoreDeleted: 15,
+    reseeded: true,
+  });
+  assert.match(resetSummaryText, /4 payment txns/);
+  assert.match(resetSummaryText, /5 webhooks/);
+
+  assert.equal(DEFAULT_CATALOG_SEED.length, CATALOG_PRODUCTS.length);
+  for (let i = 0; i < CATALOG_PRODUCTS.length; i += 1) {
+    assert.equal(DEFAULT_CATALOG_SEED[i].id, CATALOG_PRODUCTS[i].id);
+    assert.equal(DEFAULT_CATALOG_SEED[i].packages.length, CATALOG_PRODUCTS[i].packages.length);
+  }
+});
+
+test('Low-priority polish fixes: Vite ESM dirname, cleanup, App Check env/DEV gate, HTML lang=bn, AuthModal reset, safe Footer links, and plain Admin copy', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { Footer } = await import('../components/Footer.tsx');
+  const { AuthModal } = await import('../components/AuthModal.tsx');
+  const { AdminDangerZoneSection } = await import(
+    '../components/admin/AdminDangerZoneSection.tsx'
+  );
+  const { AdminOrdersSection } = await import(
+    '../components/admin/AdminOrdersSection.tsx'
+  );
+
+  // 1. vite.config.ts uses import.meta.dirname and not __dirname
+  const viteConfigSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+  assert.match(viteConfigSrc, /import\.meta\.dirname/);
+  assert.doesNotMatch(viteConfigSrc, /__dirname/);
+
+  // 2. Leftover switch-to-emonpay.mjs removed
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'switch-to-emonpay.mjs')), false);
+
+  // 3. Unused transformCloudinaryBannerUrl import removed from AdminBannerManager.tsx
+  const bannerMgrSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/admin/AdminBannerManager.tsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(bannerMgrSrc, /transformCloudinaryBannerUrl/);
+
+  // 5. firebase.ts reads VITE_RECAPTCHA_SITE_KEY with fallback and gates debug token behind DEV
+  const firebaseSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/firebase.ts'), 'utf8');
+  assert.match(firebaseSrc, /VITE_RECAPTCHA_SITE_KEY/);
+  assert.match(firebaseSrc, /DEV === true/);
+  assert.match(firebaseSrc, /FIREBASE_APPCHECK_DEBUG_TOKEN/);
+
+  // 6. index.html uses lang="bn"
+  const indexHtmlSrc = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.match(indexHtmlSrc, /<html lang="bn">/);
+
+  // 8. AuthModal resets all form fields on close & mode switch
+  const authModalSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/AuthModal.tsx'),
+    'utf8'
+  );
+  assert.match(authModalSrc, /clearAuthFields/);
+  assert.match(authModalSrc, /setConfirmPassword\(''\)/);
+  assert.match(authModalSrc, /setShowPassword\(false\)/);
+  const authModalHtml = renderToStaticMarkup(
+    React.createElement(AuthModal, {
+      open: true,
+      initialMode: 'login',
+      onClose: () => {},
+      onAuthenticated: () => {},
+    })
+  );
+  assert.match(authModalHtml, /Sign In/);
+
+  // 9. Footer filters unsafe link targets before rendering
+  const footerHtml = renderToStaticMarkup(
+    React.createElement(Footer, {
+      footer: {
+        siteDescription: 'Safe links test',
+        banglaNote: '',
+        helplineNumber: '',
+        helplineTime: '',
+        copyrightText: '© 2026 JoldiTopUp',
+        popularLinks: [
+          { id: 'bad_js', label: 'XSS Link', target: 'javascript:alert(1)' },
+          { id: 'bad_data', label: 'Data Link', target: 'data:text/html,evil' },
+          { id: 'good_slug', label: 'Free Fire', target: 'ff-diamond-bd' },
+        ],
+        supportLinks: [
+          { id: 'good_https', label: 'Help Site', target: 'https://example.com/help' },
+          { id: 'bad_vb', label: 'Bad Script', target: 'vbscript:msgbox(1)' },
+        ],
+      },
+      onNavigate: () => {},
+      onSelectProduct: () => {},
+    })
+  );
+  assert.match(footerHtml, /Free Fire/);
+  assert.match(footerHtml, /https:\/\/example\.com\/help/);
+  assert.doesNotMatch(footerHtml, /XSS Link|Data Link|Bad Script|javascript:|data:text\/html|vbscript:/i);
+
+  // 10. AdminOrdersSection uses "Copy Order Details" (no truncated "Copy Details")
+  const ordersSectionSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/admin/AdminOrdersSection.tsx'),
+    'utf8'
+  );
+  assert.match(ordersSectionSrc, /Copy Order Details/);
+  assert.doesNotMatch(ordersSectionSrc, /['"]Copy Details['"]/);
+  const ordersHtml = renderToStaticMarkup(
+    React.createElement(AdminOrdersSection, {
+      orders: [
+        {
+          id: 'ord_copy_1',
+          orderNumber: 'JT-COPY-1',
+          userId: 'u1',
+          customerName: 'Test Buyer',
+          productId: 'ff-diamond-bd',
+          productTitle: 'Free Fire',
+          packageId: 'ff-115',
+          packageLabel: '115 DM',
+          amountBdt: 85,
+          playerUid: '123456',
+          zoneId: '',
+          paymentMethod: 'bkash',
+          senderNumber: '01711111111',
+          trxId: 'TRX1',
+          status: 'Pending',
+          createdAtMs: Date.now(),
+        },
+      ],
+      onUpdateStatus: async () => {},
+      onCopyOrderDetails: async () => {},
+      onCopyCredentials: async () => {},
+    })
+  );
+  assert.match(ordersHtml, /Copy Order Details/);
+
+  // 11. Admin UI avoids RTDB / Realtime Database / Firestore wording
+  const dangerHtml = renderToStaticMarkup(
+    React.createElement(AdminDangerZoneSection, {
+      currentAdminUid: 'admin_1',
+      ordersCount: 0,
+      depositsCount: 0,
+      ticketsCount: 0,
+      refundRequestsCount: 0,
+      onDataCleared: () => {},
+      onFullResetCompleted: () => {},
+      onNotifyToast: () => {},
+    })
+  );
+  assert.doesNotMatch(dangerHtml, /\b(RTDB|Firestore|Realtime Database)\b/i);
+});
 
 

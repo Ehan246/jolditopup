@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Building2,
@@ -11,6 +12,7 @@ import {
   Lock,
   QrCode,
   Receipt,
+  RefreshCw,
   Smartphone,
   Wallet,
   Zap,
@@ -36,7 +38,6 @@ import {
 import { buildWalletTransactions } from '../utils/dashboardLogic';
 import { formatBdt, validateDepositInput } from '../utils/orderLogic';
 import {
-  DEFAULT_DEPOSIT_METHODS,
   getActiveSortedDepositMethods,
   mapMfsChannelsToDepositMethods,
   resolveDepositMethodChannelType,
@@ -48,6 +49,8 @@ interface WalletViewProps {
   walletBalance: number;
   depositMethods?: DepositMethodConfig[];
   depositMethodsLoading?: boolean;
+  depositMethodsError?: string | null;
+  onRetryDepositMethods?: () => void;
   mfsChannels?: MfsChannel[];
   generalSettings?: GeneralSettings;
   brandLogoUrl?: string;
@@ -98,6 +101,8 @@ export function WalletView({
   walletBalance,
   depositMethods,
   depositMethodsLoading,
+  depositMethodsError = null,
+  onRetryDepositMethods,
   mfsChannels,
   generalSettings,
   brandLogoUrl,
@@ -113,27 +118,30 @@ export function WalletView({
     mfsChannels === undefined &&
     typeof window !== 'undefined';
 
-  const [rtdbMethods, setRtdbMethods] = useState<DepositMethodConfig[]>(
-    () => DEFAULT_DEPOSIT_METHODS
-  );
+  const [rtdbMethods, setRtdbMethods] = useState<DepositMethodConfig[]>([]);
   const [rtdbLoading, setRtdbLoading] = useState<boolean>(shouldSelfSubscribe);
+  const [rtdbError, setRtdbError] = useState<string | null>(null);
+  const [rtdbRetryKey, setRtdbRetryKey] = useState<number>(0);
 
   useEffect(() => {
     if (!shouldSelfSubscribe) return;
     setRtdbLoading(true);
+    setRtdbError(null);
     const unsubscribe = subscribeDepositMethods(
       (methods) => {
-        console.log('[WalletView] Deposit methods loaded from RTDB:', methods.length);
         setRtdbMethods(methods);
+        setRtdbError(null);
         setRtdbLoading(false);
       },
-      () => {
-        console.warn('[WalletView] Failed to subscribe deposit methods, using defaults.');
+      (errMessage) => {
+        setRtdbError(
+          errMessage || 'Unable to load deposit methods right now. Please retry.'
+        );
         setRtdbLoading(false);
       }
     );
     return () => unsubscribe();
-  }, [shouldSelfSubscribe]);
+  }, [shouldSelfSubscribe, rtdbRetryKey]);
 
   const resolvedMethods = useMemo<DepositMethodConfig[]>(() => {
     if (depositMethods !== undefined) {
@@ -151,6 +159,12 @@ export function WalletView({
 
   const isLoadingMethods =
     depositMethodsLoading !== undefined ? depositMethodsLoading : rtdbLoading;
+  const resolvedDepositError =
+    depositMethods !== undefined ? depositMethodsError : rtdbError;
+  const handleRetryDepositMethods =
+    depositMethods !== undefined
+      ? onRetryDepositMethods
+      : () => setRtdbRetryKey((prev) => prev + 1);
 
   const activeMethods = useMemo(
     () => getActiveSortedDepositMethods(resolvedMethods).filter((m) => m.id !== 'emonpay'),
@@ -176,16 +190,6 @@ export function WalletView({
   useEffect(() => subscribeEmonPayDeposit(setEmonpay), []);
   const emonpayActive = isEmonPayFlagEnabled(emonpay.enabled);
   const isEmonPay = emonpayActive && selectedMethodId === 'emonpay';
-
-  useEffect(() => {
-    console.log('emonpay settings:', {
-      scope: 'wallet-deposit',
-      path: 'settings/automatedGateways/emonpay/enabled',
-      raw: emonpay.enabled,
-      enabled: emonpayActive,
-      data: emonpay,
-    });
-  }, [emonpay, emonpayActive]);
 
   useEffect(() => {
     if (isEmonPay) return;
@@ -335,15 +339,6 @@ export function WalletView({
       activeMethod.id === 'wallet' ? 'bkash' : activeMethod.id
     ) as Exclude<PaymentMethodId, 'wallet'>;
 
-    console.log('[WalletView] Submitting deposit request:', {
-      userId: user.uid,
-      method: selectedMethod,
-      methodName: activeMethod.name,
-      amountBdt: amount,
-      senderNumber: senderNumber.trim(),
-      trxId: trxId.trim(),
-    });
-
     setSubmitting(true);
     try {
       const res = await submitWalletDeposit({
@@ -352,12 +347,6 @@ export function WalletView({
         amountBdt: amount,
         senderNumber,
         trxId,
-      });
-
-      console.log('[WalletView] Deposit submitted successfully:', {
-        depositId: res.deposit.id,
-        depositNumber: res.deposit.depositNumber,
-        status: res.deposit.status,
       });
 
       onDepositCompleted(res.deposit, res.newWalletBalance);
@@ -471,6 +460,27 @@ export function WalletView({
 
             {isLoadingMethods ? (
               <SkeletonDepositMethodGrid count={6} />
+            ) : resolvedDepositError && activeMethods.length === 0 && !emonpayActive ? (
+              <div
+                role="alert"
+                data-testid="wallet-deposit-error-banner"
+                className="p-4 rounded-xl bg-rose-950/35 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 text-xs text-rose-200">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{resolvedDepositError}</span>
+                </div>
+                {handleRetryDepositMethods && (
+                  <button
+                    type="button"
+                    onClick={handleRetryDepositMethods}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Retry</span>
+                  </button>
+                )}
+              </div>
             ) : activeMethods.length === 0 && !emonpayActive ? (
               <div className="p-4 rounded-xl bg-[var(--page-bg-dark)] border border-[var(--card-border-dark)] text-xs text-slate-400 flex items-center gap-2.5">
                 <Info className="w-4 h-4 text-[var(--primary-light)] shrink-0" aria-hidden="true" />
@@ -479,6 +489,29 @@ export function WalletView({
                 </span>
               </div>
             ) : (
+              <div className="space-y-3">
+                {resolvedDepositError && activeMethods.length === 0 && (
+                  <div
+                    role="alert"
+                    data-testid="wallet-deposit-error-banner"
+                    className="p-3.5 rounded-xl bg-rose-950/35 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-2.5 text-xs text-rose-200">
+                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{resolvedDepositError}</span>
+                    </div>
+                    {handleRetryDepositMethods && (
+                      <button
+                        type="button"
+                        onClick={handleRetryDepositMethods}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Retry</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                 {emonpayActive && (
                   <button
@@ -597,6 +630,7 @@ export function WalletView({
                     </button>
                   );
                 })}
+              </div>
               </div>
             )}
           </div>

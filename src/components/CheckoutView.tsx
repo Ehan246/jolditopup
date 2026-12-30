@@ -15,7 +15,7 @@ import {
   Mail,
   MapPin,
   Phone,
-  QrCode,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
@@ -47,7 +47,11 @@ import type {
   TopupProduct,
   UserProfile,
 } from '../types/store';
-import { calculateCartTotals, normalizeCouponCode } from '../utils/cartLogic';
+import {
+  calculateCartTotals,
+  normalizeCouponCode,
+  REDACTED_CART_PLACEHOLDER,
+} from '../utils/cartLogic';
 import { validateDynamicCoupon } from '../utils/couponLogic';
 import {
   buildDynamicPaymentOptions,
@@ -59,6 +63,7 @@ import {
   interpolateGatewayInstructions,
   mergePrefilledBillingDetails,
   PAYMENT_FILTER_TABS,
+  resolveGatewayQrImageUrl,
   resolveWalletGatewayConfig,
   validateBillingDetails,
   validateSenderSubmission,
@@ -95,6 +100,8 @@ interface CheckoutViewProps {
   mfsChannels?: MfsChannel[];
   paymentMethods?: PaymentMethodConfig[];
   paymentMethodsLoading?: boolean;
+  paymentMethodsError?: string | null;
+  onRetryPaymentMethods?: () => void;
   coupons?: CouponRecord[];
   couponsLoading?: boolean;
   userUsages?: CouponUsageRecord[];
@@ -163,6 +170,8 @@ export function CheckoutView({
   mfsChannels,
   paymentMethods,
   paymentMethodsLoading = false,
+  paymentMethodsError = null,
+  onRetryPaymentMethods,
   coupons,
   couponsLoading = false,
   userUsages = [],
@@ -224,6 +233,47 @@ export function CheckoutView({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+  // In-memory only re-entry values for password fields redacted on page reload
+  const [reenteredSecrets, setReenteredSecrets] = useState<
+    Record<string, Record<string, string>>
+  >({});
+
+  const redactedSecretFields = useMemo(() => {
+    const missing: Array<{ itemId: string; productTitle: string; label: string }> = [];
+    for (const item of cart.items) {
+      if (!item.orderDetails) continue;
+      for (const [label, val] of Object.entries(item.orderDetails)) {
+        if (String(val ?? '').trim() === REDACTED_CART_PLACEHOLDER) {
+          missing.push({ itemId: item.id, productTitle: item.productTitle, label });
+        }
+      }
+    }
+    return missing;
+  }, [cart.items]);
+
+  const missingReenteredSecrets = useMemo(
+    () =>
+      redactedSecretFields.filter(
+        (f) => !String(reenteredSecrets[f.itemId]?.[f.label] ?? '').trim()
+      ),
+    [redactedSecretFields, reenteredSecrets]
+  );
+
+  const itemsWithInMemorySecrets = useMemo(
+    () =>
+      cart.items.map((item) => {
+        const overrides = reenteredSecrets[item.id];
+        if (!item.orderDetails || !overrides) return item;
+        const merged: Record<string, string> = { ...item.orderDetails };
+        for (const [label, val] of Object.entries(overrides)) {
+          if (merged[label] === REDACTED_CART_PLACEHOLDER && val.trim()) {
+            merged[label] = val;
+          }
+        }
+        return { ...item, orderDetails: merged };
+      }),
+    [cart.items, reenteredSecrets]
+  );
 
   const dynamicGateways = useMemo(() => {
     const base = buildDynamicPaymentOptions(paymentMethods);
@@ -261,17 +311,6 @@ export function CheckoutView({
   useEffect(() => {
     setBrandLogoFailed(false);
   }, [brandLogoUrl]);
-
-  useEffect(() => {
-    console.log('emonpay settings:', {
-      scope: 'checkout',
-      path: 'settings/automatedGateways/emonpayEnabled',
-      raw: automatedGateways?.emonpayEnabled,
-      enabled: emonpayActive,
-      gatewayFilter,
-      data: automatedGateways ?? null,
-    });
-  }, [automatedGateways, emonpayActive, gatewayFilter]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId | ''>(
     initialPaymentMethod
   );
@@ -489,7 +528,7 @@ export function CheckoutView({
     }
     setFieldErrors({});
     setBillingBannerError(null);
-    setStep(2);
+    goToStep(2);
   };
 
   const handleStep2CouponApply = (e: React.FormEvent) => {
@@ -565,6 +604,11 @@ export function CheckoutView({
         return;
       }
     }
+    if (missingReenteredSecrets.length > 0) {
+      const msg = `Please re-enter ${missingReenteredSecrets[0].label} for ${missingReenteredSecrets[0].productTitle} before continuing.`;
+      setPaymentError(msg);
+      return;
+    }
     const step2Check = validateStep2OrderReview({
       agreedToTerms,
       totalBdt: totals.totalBdt,
@@ -578,6 +622,7 @@ export function CheckoutView({
       return;
     }
     if (onGoToPayment) {
+      setStep(3);
       onGoToPayment(billing);
       return;
     }
@@ -662,6 +707,14 @@ export function CheckoutView({
 
     if (cart.items.length === 0) {
       setPaymentError('Your cart is empty.');
+      return;
+    }
+
+    if (missingReenteredSecrets.length > 0) {
+      const msg = `Please re-enter ${missingReenteredSecrets[0].label} for ${missingReenteredSecrets[0].productTitle} before placing your order.`;
+      setPaymentError(msg);
+      notifyUser('error', msg);
+      setStep(2);
       return;
     }
 
@@ -753,7 +806,7 @@ export function CheckoutView({
             Authorization: `Bearer ${idToken}`,
           },
           body: JSON.stringify({
-            items: cart.items,
+            items: itemsWithInMemorySecrets,
             couponCode: totals.appliedCoupon?.code ?? '',
             billing: cleanBilling,
           }),
@@ -796,7 +849,7 @@ export function CheckoutView({
 
       const result = await submitCartCheckout({
         user,
-        items: cart.items,
+        items: itemsWithInMemorySecrets,
         couponCode: totals.appliedCoupon?.code ?? '',
         totalDiscountBdt: totals.discountBdt,
         customerName: cleanBilling.name,
@@ -842,6 +895,7 @@ export function CheckoutView({
       setTrxSubmitted(false);
       setSenderTouched(false);
       setTrxTouched(false);
+      setReenteredSecrets({});
       onOrdersPlaced(
         result.orders,
         result.feedItems,
@@ -1291,7 +1345,7 @@ export function CheckoutView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => goToStep(1)}
                   className="text-xs font-semibold text-[var(--primary-accent-light)] hover:text-[var(--primary-accent-light)] whitespace-nowrap self-start cursor-pointer"
                 >
                   Edit Billing
@@ -1365,6 +1419,49 @@ export function CheckoutView({
                             </dd>
                           </div>
                         </dl>
+                        {item.orderDetails &&
+                          Object.entries(item.orderDetails).some(
+                            ([, v]) => String(v ?? '').trim() === REDACTED_CART_PLACEHOLDER
+                          ) && (
+                            <div className="mt-2.5 p-3 rounded-lg bg-amber-950/40 border border-amber-700/60 space-y-2">
+                              <p className="text-xs font-medium text-amber-200">
+                                For your security, account passwords are not saved across reloads. Please re-enter below:
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {Object.entries(item.orderDetails)
+                                  .filter(([, v]) => String(v ?? '').trim() === REDACTED_CART_PLACEHOLDER)
+                                  .map(([label]) => (
+                                    <div key={label}>
+                                      <label
+                                        htmlFor={`reenter-${item.id}-${label}`}
+                                        className="block text-[11px] font-semibold text-amber-100 mb-1"
+                                      >
+                                        {label} <span className="text-rose-400">*</span>
+                                      </label>
+                                      <input
+                                        id={`reenter-${item.id}-${label}`}
+                                        type="password"
+                                        autoComplete="new-password"
+                                        value={reenteredSecrets[item.id]?.[label] ?? ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setReenteredSecrets((prev) => ({
+                                            ...prev,
+                                            [item.id]: {
+                                              ...(prev[item.id] ?? {}),
+                                              [label]: val,
+                                            },
+                                          }));
+                                          if (paymentError) setPaymentError(null);
+                                        }}
+                                        placeholder={`Re-enter ${label}`}
+                                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-amber-600/60 text-white placeholder:text-slate-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                      />
+                                    </div>
+                                  ))}
+                              </div>
+                            </div>
+                          )}
                       </div>
                     );
                   })}
@@ -1658,6 +1755,29 @@ export function CheckoutView({
               {paymentMethodsLoading ? (
                 <SkeletonPaymentGrid count={6} />
               ) : (
+                <div className="space-y-3">
+                  {paymentMethodsError && dynamicGateways.length === 0 && (
+                    <div
+                      role="alert"
+                      data-testid="checkout-payment-error-banner"
+                      className="p-4 rounded-xl bg-rose-950/35 border border-rose-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-2.5 text-xs text-rose-200">
+                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{paymentMethodsError}</span>
+                      </div>
+                      {onRetryPaymentMethods && (
+                        <button
+                          type="button"
+                          onClick={onRetryPaymentMethods}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Retry</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 <div
                   role="group"
                   aria-label="Payment Options"
@@ -1845,9 +1965,7 @@ export function CheckoutView({
                                 className={`w-8 h-8 rounded-lg ${gw.colorClass} text-[11px] font-bold inline-flex items-center justify-center shrink-0`}
                                 aria-hidden="true"
                               >
-                                {gw.type === 'qr' ? (
-                                  <QrCode className="w-4 h-4" />
-                                ) : gw.type === 'bank' ? (
+                                {gw.type === 'bank' ? (
                                   <Building2 className="w-4 h-4" />
                                 ) : (
                                   gw.badgeText
@@ -1871,6 +1989,7 @@ export function CheckoutView({
                       </button>
                     );
                   })}
+                </div>
                 </div>
               )}
 
@@ -2152,14 +2271,32 @@ export function CheckoutView({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)]">
                       <div className="flex items-center gap-3 min-w-0">
-                        {activeGateway.type === 'qr' && (
-                          <div
-                            className="w-12 h-12 rounded-lg bg-white p-1 shrink-0 flex items-center justify-center"
-                            aria-label="Bangla QR code"
-                          >
-                            <QrCode className="w-9 h-9 text-slate-900" />
-                          </div>
-                        )}
+                        {activeGateway.type === 'qr' &&
+                          (() => {
+                            const qrImgSrc = resolveGatewayQrImageUrl(activeGateway);
+                            if (!qrImgSrc || failedLogos[`${activeGateway.id}-qr`]) {
+                              return null;
+                            }
+                            return (
+                              <div
+                                className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-white p-1.5 shrink-0 flex items-center justify-center border border-slate-200 shadow-xs overflow-hidden"
+                                aria-label={`${activeGateway.name} QR code`}
+                              >
+                                <img
+                                  src={qrImgSrc}
+                                  alt={`${activeGateway.name} QR code`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-contain"
+                                  onError={() =>
+                                    setFailedLogos((prev) => ({
+                                      ...prev,
+                                      [`${activeGateway.id}-qr`]: true,
+                                    }))
+                                  }
+                                />
+                              </div>
+                            );
+                          })()}
                         <div className="min-w-0">
                           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                             SEND MONEY TO THIS NUMBER

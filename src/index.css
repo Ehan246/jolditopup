@@ -433,6 +433,7 @@ html[data-glass="on"] .glass-navbar-dark {
   position: relative;
   width: 100%;
   max-width: 100%;
+  overflow: hidden;
   padding: 2px;
   border-radius: 1rem;
   /* Static gradient fallback for browsers without @property / conic-gradient support */

@@ -29,6 +29,8 @@ import {
 import {
   adjustUserWalletAdmin,
   backfillRecentFeedCustomerAliasesAdmin,
+  decryptAllOrderCredentialsForCopyAdmin,
+  fetchAdminAuditLogsAdmin,
   fetchAllDepositsAdmin,
   fetchAllOrdersAdmin,
   fetchAllRefundRequestsAdmin,
@@ -36,8 +38,10 @@ import {
   fetchAllUsersAdmin,
   fetchPaymentTransactionsAdmin,
   fixLegacyGoogleUserEmailsAdmin,
+  logAdminAuditActionAdmin,
   processRefundRequestAdmin,
   replyToTicketAdmin,
+  revealOrderCredentialAdmin,
   savePaymentChannelsAdmin,
   toggleUserBanAdmin,
   updateOrderStatusAdmin,
@@ -67,6 +71,7 @@ import {
   saveThemeColorRtdb,
 } from '../../services/realtimeCmsService';
 import type {
+  AdminAuditLogRecord,
   AutomatedGatewaySettings,
   CouponRecord,
   DepositMethodConfig,
@@ -99,8 +104,18 @@ import {
   DEFAULT_MAINTENANCE_SETTINGS,
   formatClearDataSummary,
   formatResetSummary,
+  isManualPaymentOrder,
 } from '../../utils/adminLogic';
 import { extractUserEmailsFromRecords } from '../../utils/userProfileSync';
+import {
+  ENCRYPTED_DETAIL_PLACEHOLDER,
+  isSensitiveOrderDetailKey,
+  PURGED_DETAIL_PLACEHOLDER,
+} from '../../utils/cartLogic';
+import {
+  formatOrderCredentialsForClipboard,
+  formatOrderDetailsForClipboard,
+} from '../../utils/orderCopyFormat';
 import { AdminSectionLoadingSkeleton } from '../Skeletons';
 import { AdminBannerManager } from './AdminBannerManager';
 import { AdminBrandingSection } from './AdminBrandingSection';
@@ -122,6 +137,7 @@ import { AdminPopupSection } from './AdminPopupSection';
 import { AdminRefundsSection } from './AdminRefundsSection';
 import { AdminSupportFooterSection } from './AdminSupportFooterSection';
 import { AdminUsersSection } from './AdminUsersSection';
+import { AdminAuditLogsSection } from './AdminAuditLogsSection';
 import { MaintenanceStatusBanner } from './MaintenanceStatusBanner';
 
 export type AdminSectionId =
@@ -144,6 +160,7 @@ export type AdminSectionId =
   | 'policies'
   | 'support-footer'
   | 'general'
+  | 'audit-logs'
   | 'danger';
 
 const VALID_ADMIN_SECTIONS = new Set<AdminSectionId>([
@@ -166,6 +183,7 @@ const VALID_ADMIN_SECTIONS = new Set<AdminSectionId>([
   'policies',
   'support-footer',
   'general',
+  'audit-logs',
   'danger',
 ]);
 
@@ -255,6 +273,9 @@ export function AdminPanel({
   const [paymentTransactions, setPaymentTransactions] = useState<
     PaymentTransactionRecord[]
   >([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogRecord[]>([]);
+  const [auditLogsLoading, setAuditLogsLoading] = useState<boolean>(false);
+  const [auditLogsLoaded, setAuditLogsLoaded] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -334,11 +355,11 @@ export function AdminPanel({
       const raw = err instanceof Error ? err.message : '';
       if (raw.includes('Missing or insufficient permissions')) {
         setLoadError(
-          'Missing Firestore admin permissions for this account. Ask an existing admin to grant admin access in User Management.'
+          'Missing admin permissions for this account. Ask an existing admin to grant admin access in User Management.'
         );
       } else {
         setLoadError(
-          raw || 'Unable to load admin records from Firestore.'
+          raw || 'Unable to load admin records.'
         );
       }
     } finally {
@@ -357,7 +378,7 @@ export function AdminPanel({
 
   const pendingPaymentsCount = useMemo(
     () =>
-      orders.filter((o) => o.paymentMethod !== 'wallet' && o.status === 'Pending')
+      orders.filter((o) => isManualPaymentOrder(o) && o.status === 'Pending')
         .length + deposits.filter((d) => d.status === 'Pending').length,
     [orders, deposits]
   );
@@ -437,6 +458,156 @@ export function AdminPanel({
     }
     return res.fixedCount;
   }, [showToast]);
+
+  const handleRevealCredential = useCallback(
+    async (orderId: string, fieldLabel: string, action: 'reveal' | 'copy') => {
+      const res = await revealOrderCredentialAdmin(orderId, fieldLabel, action);
+      if (action === 'copy') {
+        showToast(`Copied "${fieldLabel}" (audit logged).`);
+      }
+      return res.value;
+    },
+    [showToast]
+  );
+
+  const loadAuditLogs = useCallback(async () => {
+    setAuditLogsLoading(true);
+    try {
+      const items = await fetchAdminAuditLogsAdmin(150);
+      setAuditLogs(items);
+      setAuditLogsLoaded(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to load audit logs.');
+    } finally {
+      setAuditLogsLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (section === 'audit-logs' && !auditLogsLoaded && !auditLogsLoading) {
+      void loadAuditLogs();
+    }
+  }, [section, auditLogsLoaded, auditLogsLoading, loadAuditLogs]);
+
+  const handleCopyOrderDetails = useCallback(
+    async (order: OrderRecord) => {
+      let decryptedValues: Record<string, string> | undefined;
+      let loggedViaApi = false;
+
+      if (order.orderDetailsEncrypted) {
+        try {
+          const res = await decryptAllOrderCredentialsForCopyAdmin(order.id);
+          decryptedValues = res.values;
+          loggedViaApi = true;
+        } catch {
+          // Fall back gracefully to masked values if key isn't available or already purged
+          decryptedValues = undefined;
+        }
+      }
+
+      const formatted = formatOrderDetailsForClipboard({
+        order,
+        paymentMethods,
+        decryptedValues,
+        maskUnavailableSecrets: true,
+        unavailableSecretText: '[Unavailable]',
+      });
+
+      await navigator.clipboard.writeText(formatted);
+
+      if (!loggedViaApi) {
+        void logAdminAuditActionAdmin({
+          action: 'COPY_ORDER_DETAILS',
+          orderId: order.id,
+          orderNumber: order.orderNumber || order.id,
+          fieldLabel: 'all_details',
+        })
+          .then(() => {
+            if (auditLogsLoaded) void loadAuditLogs();
+          })
+          .catch(() => {
+            // Non-blocking audit write failure on fallback path
+          });
+      } else if (auditLogsLoaded) {
+        void loadAuditLogs();
+      }
+
+      showToast('Order details copied');
+    },
+    [paymentMethods, showToast, auditLogsLoaded, loadAuditLogs]
+  );
+
+  const handleCopyCredentials = useCallback(
+    async (order: OrderRecord, cachedSecrets?: Record<string, string>) => {
+      const prefix = `${order.id}::`;
+      const resolvedValues: Record<string, string> = {};
+      if (cachedSecrets) {
+        for (const [key, value] of Object.entries(cachedSecrets)) {
+          if (key.startsWith(prefix)) {
+            resolvedValues[key.slice(prefix.length)] = value;
+          } else {
+            resolvedValues[key] = value;
+          }
+        }
+      }
+
+      const requiredEncryptedKeys: string[] = [];
+      if (order.orderDetailsEncrypted && order.orderDetails) {
+        for (const [label, rawVal] of Object.entries(order.orderDetails)) {
+          const val = String(rawVal ?? '').trim();
+          if (val === PURGED_DETAIL_PLACEHOLDER) continue;
+          if (val === ENCRYPTED_DETAIL_PLACEHOLDER || isSensitiveOrderDetailKey(label)) {
+            requiredEncryptedKeys.push(label);
+          }
+        }
+      }
+
+      let loggedViaApi = false;
+      const hasAllRequiredValues =
+        requiredEncryptedKeys.length === 0 ||
+        requiredEncryptedKeys.every((label) => label in resolvedValues);
+      const needsServerDecrypt =
+        Boolean(order.orderDetailsEncrypted) && !hasAllRequiredValues;
+
+      if (needsServerDecrypt) {
+        try {
+          const res = await decryptAllOrderCredentialsForCopyAdmin(order.id);
+          Object.assign(resolvedValues, res.values);
+          loggedViaApi = true;
+        } catch {
+          // Leave unavailable so formatter emits [Unavailable]
+        }
+      }
+
+      const formatted = formatOrderCredentialsForClipboard({
+        order,
+        decryptedValues: resolvedValues,
+        hasRevealHandler: true,
+      });
+
+      await navigator.clipboard.writeText(formatted);
+
+      if (!loggedViaApi) {
+        void logAdminAuditActionAdmin({
+          action: 'COPY_ORDER_DETAILS',
+          orderId: order.id,
+          orderNumber: order.orderNumber || order.id,
+          fieldLabel: 'credentials',
+        })
+          .then(() => {
+            if (auditLogsLoaded) void loadAuditLogs();
+          })
+          .catch(() => {
+            // Non-blocking audit write failure on fallback path
+          });
+      } else if (auditLogsLoaded) {
+        void loadAuditLogs();
+      }
+
+      showToast('Details copied');
+    },
+    [showToast, auditLogsLoaded, loadAuditLogs]
+  );
 
   const handleVerifyDeposit = async (
     deposit: DepositRecord,
@@ -806,6 +977,7 @@ export function AdminPanel({
   ];
 
   const systemNav: NavItem[] = [
+    { id: 'audit-logs', label: 'Audit Logs', icon: ShieldCheck },
     { id: 'danger', label: 'Danger Zone', icon: Flame },
   ];
 
@@ -1065,6 +1237,9 @@ export function AdminPanel({
               loading={loading}
               onUpdateStatus={handleUpdateOrderStatus}
               onFixFeedNames={handleFixFeedNames}
+              onRevealCredential={handleRevealCredential}
+              onCopyOrderDetails={handleCopyOrderDetails}
+              onCopyCredentials={handleCopyCredentials}
             />
           ) : loading && orders.length === 0 && users.length === 0 ? (
             <AdminSectionLoadingSkeleton />
@@ -1142,7 +1317,7 @@ export function AdminPanel({
                   paymentMethods={paymentMethods}
                   loading={loading}
                   onApproveOrderPayment={(id) =>
-                    handleUpdateOrderStatus(id, 'Completed')
+                    handleUpdateOrderStatus(id, 'Paid')
                   }
                   onRejectOrderPayment={(id) =>
                     handleUpdateOrderStatus(id, 'Cancelled')
@@ -1269,6 +1444,13 @@ export function AdminPanel({
                   onSaveGlassEffect={handleSaveGlassEffect}
                   onSaveSeoSettings={handleSaveSeoSettings}
                   onNotifyToast={showToast}
+                />
+              )}
+              {section === 'audit-logs' && (
+                <AdminAuditLogsSection
+                  logs={auditLogs}
+                  loading={auditLogsLoading}
+                  onRefresh={() => void loadAuditLogs()}
                 />
               )}
               {section === 'danger' && (

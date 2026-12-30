@@ -70,7 +70,7 @@ export function AdminPoliciesSection({
         privacy: formState.privacy.trim(),
         about: formState.about.trim(),
       });
-      const msg = 'All four policy pages saved to Realtime Database (settings/policies).';
+      const msg = 'All four policy pages saved and published live.';
       setSuccessMsg(msg);
       onNotifyToast?.(msg);
     } catch (err) {
@@ -107,8 +107,7 @@ export function AdminPoliciesSection({
                 Policy Content Editor
               </h2>
               <p className="text-xs text-slate-500">
-                Saved live in Realtime Database at{' '}
-                <code className="font-mono-tabular">settings/policies</code>.
+                Published live across the storefront policy pages.
               </p>
             </div>
           </div>
@@ -146,7 +145,7 @@ export function AdminPoliciesSection({
                       {meta.title} ({meta.path})
                     </label>
                     <p className="text-xs text-slate-500">
-                      RTDB key: <code className="font-mono-tabular">{key}</code> · {meta.banglaTitle}
+                      Section: {meta.banglaTitle}
                     </p>
                   </div>
                   <button

@@ -334,12 +334,77 @@ test('CheckoutView renders auth gate for guests, empty cart fallback, and all 3 
   assert.match(step2Html, /Back to cart/);
   assert.match(step2Html, /Place order/);
 
+  const step3Methods: PaymentMethodConfig[] = [
+    {
+      id: 'bkash-personal',
+      name: 'bKash Personal',
+      type: 'mfs',
+      logoUrl: '',
+      number: '01700000001',
+      accountName: 'Test Store',
+      instructions: 'Send money',
+      shortDescription: 'Send Money',
+      active: true,
+      order: 1,
+    },
+    {
+      id: 'nagad-personal',
+      name: 'Nagad Personal',
+      type: 'mfs',
+      logoUrl: '',
+      number: '01800000002',
+      accountName: 'Test Store',
+      instructions: 'Send money',
+      shortDescription: 'Send Money',
+      active: true,
+      order: 2,
+    },
+    {
+      id: 'rocket',
+      name: 'Rocket',
+      type: 'mfs',
+      logoUrl: '',
+      number: '01700000003',
+      accountName: 'Test Store',
+      instructions: 'Send money',
+      shortDescription: 'DBBL Rocket',
+      active: true,
+      order: 3,
+    },
+    {
+      id: 'bangla_qr',
+      name: 'Bangla QR',
+      type: 'qr',
+      logoUrl: '',
+      qrImageUrl: 'https://res.cloudinary.com/demo/image/upload/bangla-qr.png',
+      number: 'TEST-QR-001',
+      accountName: 'Test Store QR',
+      instructions: 'Scan QR',
+      shortDescription: 'Scan & Pay',
+      active: true,
+      order: 4,
+    },
+    {
+      id: 'bank_transfer',
+      name: 'Bank Transfer',
+      type: 'bank',
+      logoUrl: '',
+      number: '1403892014001',
+      accountName: 'Test Store Bank',
+      instructions: 'Transfer via NPSB',
+      shortDescription: 'NPSB Instant',
+      active: true,
+      order: 5,
+    },
+  ];
+
   const step3Html = renderToStaticMarkup(
     React.createElement(CheckoutView, {
       cart,
       user: SAMPLE_USER,
       profile: SAMPLE_PROFILE,
       walletBalance: 1200,
+      paymentMethods: step3Methods,
       initialStep: 3,
       onBackToCart: () => {},
       onBackToStore: () => {},
@@ -903,5 +968,226 @@ test('EmonPay payment option renders in CheckoutView, AdminPaymentGatewaySection
   assert.match(txnsHtml, /MP-TX-9911/);
 });
 
+test('AdminPaymentTransactionsSection displays backend txnId, customerEmail, and status fallbacks', async () => {
+  const { AdminPaymentTransactionsSection } = await import(
+    '../components/admin/AdminPaymentTransactionsSection'
+  );
+  const html = renderToStaticMarkup(
+    React.createElement(AdminPaymentTransactionsSection, {
+      transactions: [
+        {
+          id: 'ord_live_1',
+          orderId: 'ord_live_1',
+          orderNumber: 'JT-LIVE-101',
+          userId: 'u_1',
+          customerEmail: 'livebuyer@example.com',
+          customerName: 'Live Buyer',
+          gateway: 'emonpay',
+          paymentMethod: 'emonpay',
+          amountBdt: 500,
+          paidAmount: 500,
+          txnId: 'EP-TXN-7788',
+          status: 'Completed',
+          createdAtMs: Date.now(),
+        },
+        {
+          id: 'ord_fail_1',
+          orderId: 'ord_fail_1',
+          orderNumber: 'JT-FAIL-102',
+          userId: 'u_2',
+          customerEmail: 'failedbuyer@example.com',
+          customerName: 'Failed Buyer',
+          gateway: 'emonpay',
+          paymentMethod: 'emonpay',
+          amountBdt: 250,
+          status: 'Failed',
+          failureReason: 'Gateway timeout',
+          createdAtMs: Date.now(),
+        },
+        {
+          id: 'ord_pend_1',
+          orderId: 'ord_pend_1',
+          orderNumber: 'JT-PEND-103',
+          userId: 'u_3',
+          customerEmail: 'pending@example.com',
+          customerName: 'Pending Buyer',
+          gateway: 'emonpay',
+          paymentMethod: 'emonpay',
+          amountBdt: 100,
+          status: 'Pending',
+          createdAtMs: Date.now(),
+        },
+      ],
+      onRefresh: () => {},
+    })
+  );
+
+  assert.match(html, /EP-TXN-7788/);
+  assert.match(html, /livebuyer@example\.com/);
+  assert.match(html, /failedbuyer@example\.com/);
+  assert.match(html, /Completed/);
+  assert.match(html, /Failed/);
+  // Only the single Pending transaction should display "Awaiting callback"
+  const awaitingMatches = html.match(/Awaiting callback/g) ?? [];
+  assert.equal(awaitingMatches.length, 1);
+});
+
+test('AdminPaymentsSection excludes emonpay and wallet orders and uses Paid approval lifecycle copy', async () => {
+  const { isManualPaymentOrder } = await import('./adminLogic');
+  const { AdminPaymentsSection } = await import('../components/admin/AdminPaymentsSection');
+
+  assert.equal(isManualPaymentOrder({ paymentMethod: 'bkash' }), true);
+  assert.equal(isManualPaymentOrder({ paymentMethod: 'nagad-personal' }), true);
+  assert.equal(isManualPaymentOrder({ paymentMethod: 'wallet' }), false);
+  assert.equal(isManualPaymentOrder({ paymentMethod: 'emonpay' }), false);
+  assert.equal(isManualPaymentOrder({ paymentMethod: 'EmonPay' }), false);
+
+  const now = Date.now();
+  const html = renderToStaticMarkup(
+    React.createElement(AdminPaymentsSection, {
+      orders: [
+        {
+          id: 'ord_manual_1',
+          orderNumber: 'JT-MAN-101',
+          userId: 'u_1',
+          customerName: 'Manual Customer',
+          userEmail: 'manual@example.com',
+          productId: 'ff-diamond-bd',
+          productTitle: 'Free Fire',
+          packageId: 'ff-115',
+          packageLabel: '115 DM',
+          amountBdt: 85,
+          playerUid: '11223344',
+          zoneId: '',
+          paymentMethod: 'bkash',
+          senderNumber: '01711112222',
+          trxId: 'TRXMAN101',
+          status: 'Pending',
+          createdAtMs: now,
+        },
+        {
+          id: 'ord_auto_1',
+          orderNumber: 'JT-AUTO-202',
+          userId: 'u_2',
+          customerName: 'Auto Customer',
+          userEmail: 'auto@example.com',
+          productId: 'ff-diamond-bd',
+          productTitle: 'Free Fire',
+          packageId: 'ff-115',
+          packageLabel: '115 DM',
+          amountBdt: 85,
+          playerUid: '55667788',
+          zoneId: '',
+          paymentMethod: 'emonpay',
+          senderNumber: '',
+          trxId: 'EP-TX-999',
+          status: 'Pending',
+          createdAtMs: now,
+        },
+        {
+          id: 'ord_wallet_1',
+          orderNumber: 'JT-WAL-303',
+          userId: 'u_3',
+          customerName: 'Wallet Customer',
+          userEmail: 'wallet@example.com',
+          productId: 'ff-diamond-bd',
+          productTitle: 'Free Fire',
+          packageId: 'ff-115',
+          packageLabel: '115 DM',
+          amountBdt: 85,
+          playerUid: '99887766',
+          zoneId: '',
+          paymentMethod: 'wallet',
+          senderNumber: '',
+          trxId: '',
+          status: 'Pending',
+          createdAtMs: now,
+        },
+      ],
+      deposits: [],
+      onApproveOrderPayment: async () => {},
+      onRejectOrderPayment: async () => {},
+      onVerifyDeposit: async () => {},
+    })
+  );
+
+  assert.match(html, /JT-MAN-101/);
+  assert.doesNotMatch(html, /JT-AUTO-202/);
+  assert.doesNotMatch(html, /JT-WAL-303/);
+  assert.match(html, /Pending Verification \(1\)/);
+  assert.match(html, /Approve \(Paid\)/);
+});
+
+test('CheckoutView renders uploaded QR image for QR payment and hides QR methods without a configured image', () => {
+  let cart = createEmptyCartState();
+  cart = addItemToCartState(
+    cart,
+    createCartItemFromSelection({
+      product: SAMPLE_PRODUCT,
+      pkg: SAMPLE_PRODUCT.packages[0],
+      quantity: 1,
+      playerUid: '2448910532',
+    })
+  );
+
+  const methodsWithAndWithoutQr: PaymentMethodConfig[] = [
+    {
+      id: 'qr-with-image',
+      name: 'Bangla QR Verified',
+      type: 'qr',
+      logoUrl: '',
+      qrImageUrl: 'https://res.cloudinary.com/demo/image/upload/store-qr.png',
+      number: 'QR-MERCHANT-1',
+      accountName: 'JoldiTopUp QR',
+      instructions: 'Scan the QR and pay ৳{total}.',
+      shortDescription: 'Scan to pay',
+      active: true,
+      order: 1,
+    },
+    {
+      id: 'qr-no-image',
+      name: 'Unconfigured QR',
+      type: 'qr',
+      logoUrl: '',
+      number: 'QR-MISSING-IMG',
+      accountName: 'Missing QR',
+      instructions: 'Should stay hidden',
+      shortDescription: 'Hidden',
+      active: true,
+      order: 2,
+    },
+  ];
+
+  const dynamicOpts = buildDynamicPaymentOptions(methodsWithAndWithoutQr);
+  assert.deepEqual(
+    dynamicOpts.map((o) => o.id),
+    ['qr-with-image']
+  );
+
+  const qrStage2Html = renderToStaticMarkup(
+    React.createElement(CheckoutView, {
+      cart,
+      user: SAMPLE_USER,
+      profile: SAMPLE_PROFILE,
+      walletBalance: 100,
+      paymentMethods: methodsWithAndWithoutQr,
+      paymentMethodsLoading: false,
+      initialStep: 3,
+      initialPaymentMethod: 'qr-with-image',
+      initialSenderSubmitted: true,
+      onBackToCart: () => {},
+      onBackToStore: () => {},
+      onGoToOrders: () => {},
+      onGoToWallet: () => {},
+      onRequestSignIn: () => {},
+      onOrdersPlaced: () => {},
+    })
+  );
+
+  assert.match(qrStage2Html, /src="https:\/\/res\.cloudinary\.com\/demo\/image\/upload\/store-qr\.png"/);
+  assert.match(qrStage2Html, /alt="Bangla QR Verified QR code"/);
+  assert.doesNotMatch(qrStage2Html, /lucide-qr-code/);
+  assert.doesNotMatch(qrStage2Html, /Unconfigured QR/);
+});
 
 

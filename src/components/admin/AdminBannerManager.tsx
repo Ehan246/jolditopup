@@ -12,10 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { deleteBannerStorageAsset } from '../../services/realtimeCmsService';
-import {
-  uploadBannerToCloudinary,
-  transformCloudinaryBannerUrl,
-} from '../../services/cloudinaryService';
+import { uploadBannerToCloudinary } from '../../services/cloudinaryService';
 import type { HeroSlide } from '../../types/store';
 import { validateBannerInput } from '../../utils/adminLogic';
 import {
@@ -205,7 +202,7 @@ export function AdminBannerManager({
       await onSaveBanners([...banners, newBanner]);
       await clearQuickDraft(false);
       const msg =
-        'Banner uploaded to Cloudinary (auto-resized to 1920×600 via URL parameters) and saved under Realtime Database "banners".';
+        'Banner uploaded and published live to the homepage slider.';
       setSuccessMsg(msg);
       onNotifyToast?.('Homepage banner added to slider.');
     } catch (err) {
@@ -301,7 +298,7 @@ export function AdminBannerManager({
       const remaining = banners.filter((b) => b.id !== banner.id);
       await onDeleteBanner(banner, remaining);
       setConfirmDeleteId(null);
-      setSuccessMsg('Banner removed from Realtime Database.');
+      setSuccessMsg('Banner removed from the homepage slider.');
       onNotifyToast?.('Homepage banner deleted.');
     } catch (err) {
       setErrorMsg(
@@ -352,8 +349,7 @@ export function AdminBannerManager({
               <span className="font-mono-tabular font-semibold text-slate-700">
                 {BANNER_TARGET_WIDTH}×{BANNER_TARGET_HEIGHT}
               </span>{' '}
-              (16:5) via Cloudinary CDN &amp; saved in Realtime Database{' '}
-              <code className="font-mono-tabular">banners</code>.
+              (16:5) and published live to the homepage slider.
             </p>
           </div>
         </div>

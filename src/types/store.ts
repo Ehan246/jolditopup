@@ -300,6 +300,9 @@ export interface OrderRecord {
   zoneId: string;
   inputFields?: CustomInputField[];
   orderDetails?: Record<string, string>;
+  orderDetailsEncrypted?: string;
+  orderDetailsPurgedAtMs?: number;
+  orderDetailsPurgeNote?: string;
   couponCode?: string;
   discountBdt?: number;
   billingEmail?: string;
@@ -323,12 +326,14 @@ export interface PaymentTransactionRecord {
   orderNumber: string;
   userId: string;
   userEmail?: string;
+  customerEmail?: string;
   customerName: string;
   gateway: string;
   paymentMethod: PaymentMethodId;
   amountBdt: number;
   paidAmount?: number;
   currency?: string;
+  txnId?: string;
   paymentTxnId?: string;
   status: OrderStatus;
   gatewayStatus?: string;
@@ -519,6 +524,7 @@ export interface PaymentMethodConfig {
   name: string;
   type: PaymentGatewayType;
   logoUrl: string;
+  qrImageUrl?: string;
   number: string;
   accountName: string;
   instructions: string;
@@ -577,6 +583,10 @@ export interface ClearTransactionalDataSummary {
   tickets: number;
   refundRequests: number;
   couponUsages: number;
+  paymentTransactions?: number;
+  paymentWebhooks?: number;
+  counters?: number;
+  carts?: number;
   totalDeleted: number;
 }
 
@@ -594,9 +604,16 @@ export interface FullWebsiteResetSummary {
   ticketsDeleted: number;
   refundRequestsDeleted: number;
   couponUsagesDeleted: number;
+  paymentTransactionsDeleted?: number;
+  paymentWebhooksDeleted?: number;
+  countersDeleted?: number;
+  cartsDeleted?: number;
   couponsDeleted: number;
   usersDeleted: number;
   catalogProductsDeleted: number;
+  siteSettingsDeleted?: number;
+  adminAuditLogsDeleted?: number;
+  adminsDeleted?: number;
   rtdbNodesCleared: number;
   totalFirestoreDeleted: number;
   reseeded: boolean;
@@ -610,4 +627,20 @@ export interface MfsChannel {
   colorClass: string;
   badgeText: string;
   isActive?: boolean;
+}
+
+export type AdminAuditLogAction =
+  | 'REVEAL_ORDER_CREDENTIAL'
+  | 'COPY_ORDER_CREDENTIAL'
+  | 'COPY_ORDER_DETAILS';
+
+export interface AdminAuditLogRecord {
+  id: string;
+  adminUid: string;
+  adminEmail: string;
+  action: AdminAuditLogAction;
+  orderId: string;
+  orderNumber: string;
+  fieldLabel: string;
+  createdAtMs: number;
 }

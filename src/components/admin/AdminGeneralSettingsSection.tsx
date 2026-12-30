@@ -255,8 +255,7 @@ export function AdminGeneralSettingsSection({
     setSaving(true);
     try {
       await onSaveGeneral(normalized);
-      const msg =
-        'General & Micro settings saved to Realtime Database (settings/general).';
+      const msg = 'General & Micro settings saved and published live.';
       setSuccessMsg(msg);
       onNotifyToast?.('General & Micro settings saved.');
     } catch (err) {
@@ -343,7 +342,7 @@ export function AdminGeneralSettingsSection({
     setSavingPolicies(true);
     try {
       await onSavePolicies(payload);
-      const msg = 'Policies & About content saved to Realtime Database (settings/policies).';
+      const msg = 'Policies & About content saved and published live.';
       setPoliciesSuccess(msg);
       onNotifyToast?.('Policies & About content saved.');
     } catch (err) {
@@ -409,8 +408,7 @@ export function AdminGeneralSettingsSection({
     setSavingGameDesc(true);
     try {
       await onSaveGameDescription(payload);
-      const msg =
-        'Global Game Description saved to Realtime Database (settings/gameDescription).';
+      const msg = 'Global Game Description saved and published live.';
       setGameDescSuccess(msg);
       onNotifyToast?.('Global Game Description saved.');
     } catch (err) {
@@ -452,7 +450,7 @@ export function AdminGeneralSettingsSection({
     setSavingThemeColor(true);
     try {
       await onSaveThemeColor(cleanHex);
-      const msg = `Theme colour ${cleanHex} saved to Realtime Database (settings/themeColor).`;
+      const msg = `Theme colour ${cleanHex} saved and applied live.`;
       setThemeColorSuccess(msg);
       onNotifyToast?.('Theme colour updated across storefront.');
     } catch (err) {
@@ -477,7 +475,7 @@ export function AdminGeneralSettingsSection({
         ? `enabled (${clean.intensity})`
         : 'disabled (solid theme)';
       setGlassSuccess(
-        `Glass effect ${label} saved to Realtime Database (settings/glassEffect).`
+        `Glass effect ${label} saved and applied live.`
       );
       onNotifyToast?.(
         clean.enabled
@@ -513,8 +511,7 @@ export function AdminGeneralSettingsSection({
     setSavingSeo(true);
     try {
       await onSaveSeoSettings(payload);
-      const msg =
-        'SEO Settings saved to Realtime Database (settings/seo).';
+      const msg = 'SEO Settings saved and published live.';
       setSeoSuccess(msg);
       onNotifyToast?.('SEO Settings saved.');
     } catch (err) {
@@ -572,11 +569,7 @@ export function AdminGeneralSettingsSection({
                   Maintenance Mode
                 </h2>
                 <p className="text-xs text-slate-400">
-                  When turned ON and saved, non-admin visitors see a full-screen maintenance notice instead of the storefront (saved to{' '}
-                  <code className="font-mono-tabular text-[var(--primary-accent-light)]">
-                    settings/maintenance
-                  </code>
-                  ).
+                  When turned ON and saved, non-admin visitors see a full-screen maintenance notice instead of the storefront.
                 </p>
               </div>
             </div>
@@ -726,8 +719,7 @@ export function AdminGeneralSettingsSection({
                 Theme Colour
               </h2>
               <p className="text-xs text-slate-500">
-                Choose the primary brand colour applied across the site background, buttons, active tabs, and highlights. Saved at{' '}
-                <code className="font-mono-tabular">settings/themeColor</code>.
+                Choose the primary brand colour applied across the site background, buttons, active tabs, and highlights.
               </p>
             </div>
           </div>
@@ -997,8 +989,7 @@ export function AdminGeneralSettingsSection({
                 Glass Effect
               </h2>
               <p className="text-xs text-slate-500">
-                Toggle Apple-style frosted glass surfaces across cards, navbar, modals, and footer. Saved to{' '}
-                <code className="font-mono-tabular">settings/glassEffect</code>.
+                Toggle Apple-style frosted glass surfaces across cards, navbar, modals, and footer.
               </p>
             </div>
           </div>
@@ -1202,8 +1193,7 @@ export function AdminGeneralSettingsSection({
                 SEO Settings
               </h2>
               <p className="text-xs text-slate-500">
-                Edit Meta Title &amp; Meta Description dynamically (updates <code className="font-mono-tabular">og:*</code> &amp; <code className="font-mono-tabular">twitter:*</code> tags live). Saved at{' '}
-                <code className="font-mono-tabular">settings/seo</code>.
+                Edit Meta Title &amp; Meta Description dynamically (updates social preview tags live).
               </p>
             </div>
           </div>
@@ -1839,8 +1829,7 @@ export function AdminGeneralSettingsSection({
                 Policies &amp; About Content
               </h2>
               <p className="text-xs text-slate-500">
-                Edit Terms &amp; Conditions, Returns &amp; Refund, Privacy Policy, and About. Saved at{' '}
-                <code className="font-mono-tabular">settings/policies</code>.
+                Edit Terms &amp; Conditions, Returns &amp; Refund, Privacy Policy, and About.
               </p>
             </div>
           </div>
@@ -1947,8 +1936,7 @@ export function AdminGeneralSettingsSection({
                 Game Description (Global Product Instructions)
               </h2>
               <p className="text-xs text-slate-500">
-                Applied across every Game Order page by default unless overridden per game. Saved at{' '}
-                <code className="font-mono-tabular">settings/gameDescription</code>.
+                Applied across every Game Order page by default unless overridden per game.
               </p>
             </div>
           </div>

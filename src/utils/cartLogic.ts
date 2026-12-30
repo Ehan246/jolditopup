@@ -589,6 +589,72 @@ export function allocateDiscountAcrossItems(
   return lines;
 }
 
+export const ENCRYPTED_DETAIL_PLACEHOLDER = '[ENCRYPTED]';
+export const PURGED_DETAIL_PLACEHOLDER = '[PURGED]';
+export const REDACTED_CART_PLACEHOLDER = '[Re-enter at checkout]';
+
+const SENSITIVE_DETAIL_KEY_REGEX =
+  /(password|passwd|secret|passcode|2fa|two[\s-]*factor|otp|recovery\s*code|backup\s*code|security\s*code|\bpin\b)/i;
+
+export function isSensitiveOrderDetailKey(label: string): boolean {
+  const clean = String(label ?? '').trim();
+  if (!clean) return false;
+  return SENSITIVE_DETAIL_KEY_REGEX.test(clean);
+}
+
+export function isPlaceholderDetailValue(value: string): boolean {
+  const clean = String(value ?? '').trim();
+  return (
+    clean === ENCRYPTED_DETAIL_PLACEHOLDER ||
+    clean === PURGED_DETAIL_PLACEHOLDER ||
+    clean === REDACTED_CART_PLACEHOLDER
+  );
+}
+
+export function hasSensitiveOrderDetails(
+  orderDetails?: Record<string, string>
+): boolean {
+  if (!orderDetails || typeof orderDetails !== 'object') return false;
+  for (const [key, rawVal] of Object.entries(orderDetails)) {
+    if (!isSensitiveOrderDetailKey(key)) continue;
+    const val = String(rawVal ?? '').trim();
+    if (val && !isPlaceholderDetailValue(val)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function redactOrderDetails(
+  orderDetails?: Record<string, string>,
+  placeholder: string = REDACTED_CART_PLACEHOLDER
+): Record<string, string> | undefined {
+  if (!orderDetails || typeof orderDetails !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const [rawKey, rawVal] of Object.entries(orderDetails).slice(0, 20)) {
+    const key = String(rawKey ?? '').trim().slice(0, 40);
+    if (!key) continue;
+    const val = String(rawVal ?? '').slice(0, 300);
+    if (isSensitiveOrderDetailKey(key) && val.trim() && !isPlaceholderDetailValue(val)) {
+      out[key] = placeholder;
+    } else {
+      out[key] = val;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function redactCartStateForPersistence(state: CartState): CartState {
+  return {
+    ...state,
+    items: state.items.map((item) => {
+      if (!item.orderDetails) return item;
+      const redacted = redactOrderDetails(item.orderDetails, REDACTED_CART_PLACEHOLDER);
+      return redacted ? { ...item, orderDetails: redacted } : { ...item, orderDetails: undefined };
+    }),
+  };
+}
+
 export function loadCartFromStorage(): CartState {
   if (typeof window === 'undefined' || !window.localStorage) {
     return createEmptyCartState();
@@ -607,7 +673,8 @@ export function saveCartToStorage(state: CartState): void {
     return;
   }
   try {
-    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state));
+    const safeState = redactCartStateForPersistence(state);
+    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(safeState));
   } catch {
     // Ignore storage quota or private mode failures
   }

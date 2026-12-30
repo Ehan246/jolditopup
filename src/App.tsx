@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Gamepad2,
   Layers,
   Lock,
+  RefreshCw,
   Search,
   X,
 } from 'lucide-react';
@@ -39,10 +41,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useSeo } from './hooks/useSeo';
 import {
   ALL_SERVICES_CATEGORY,
-  CATALOG_PRODUCTS,
   DEFAULT_CATEGORIES,
-  INITIAL_FEED_ITEMS,
-  MFS_CHANNELS,
 } from './data/catalog';
 import {
   DEFAULT_SITE_SETTINGS,
@@ -61,7 +60,6 @@ import {
 import {
   clearUserCart,
   ensureUserProfile,
-  fetchPaymentChannels,
   fetchStoreCatalog,
   fetchUserCart,
   fetchUserDeposits,
@@ -97,15 +95,16 @@ import type {
   TopupProduct,
   UserProfile,
 } from './types/store';
-import { DEFAULT_DEPOSIT_METHODS, DEFAULT_PAYMENT_METHODS } from './utils/paymentGatewayUtils';
 import {
   applyGlassEffectToDocument,
   applyThemeColorToDocument,
+  buildRouteUrlForView,
   DEFAULT_GENERAL_SETTINGS,
   DEFAULT_GLASS_EFFECT,
   DEFAULT_MAINTENANCE_SETTINGS,
   DEFAULT_THEME_COLOR,
   getCachedThemeColor,
+  getMinProductPrice,
   getVisibleCategoriesForStorefront,
   getVisibleStorefrontProducts,
   isAdminRouteView,
@@ -113,7 +112,8 @@ import {
   POLICY_PAGE_META,
   resolveGameBadge,
   resolveMaintenanceGateState,
-  resolveRouteViewFromUrl,
+  resolveRouteStateFromUrl,
+  type ResolvedRouteState,
 } from './utils/adminLogic';
 import {
   addItemToCartState,
@@ -148,24 +148,34 @@ function isDashboardView(view: AppView): view is DashboardTab {
   );
 }
 
-function getInitialViewFromUrl(): AppView {
+const LAST_ORDER_IDS_STORAGE_KEY = 'jolditopup_last_order_ids';
+
+function getInitialRouteStateFromUrl(): ResolvedRouteState {
   try {
-    return resolveRouteViewFromUrl(
+    return resolveRouteStateFromUrl(
       window.location.pathname,
       window.location.hash,
       window.location.search
     );
   } catch {
-    return 'home';
+    return { view: 'home' };
   }
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<AppView>(() =>
-    getInitialViewFromUrl()
+  const initialRouteRef = useRef<ResolvedRouteState | null>(null);
+  if (initialRouteRef.current === null) {
+    initialRouteRef.current = getInitialRouteStateFromUrl();
+  }
+  const [activeView, setActiveView] = useState<AppView>(
+    () => initialRouteRef.current!.view
   );
-  const [selectedProductId, setSelectedProductId] =
-    useState<string>('ff-diamond-bd');
+  const [selectedProductId, setSelectedProductId] = useState<string>(
+    () => initialRouteRef.current!.productId || ''
+  );
+  const [routeOrderId, setRouteOrderId] = useState<string | null>(
+    () => initialRouteRef.current!.orderId ?? null
+  );
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -181,24 +191,19 @@ export default function App() {
   const [maintenanceSettings, setMaintenanceSettings] =
     useState<MaintenanceSettings>(DEFAULT_MAINTENANCE_SETTINGS);
   const [maintenanceLoading, setMaintenanceLoading] = useState<boolean>(true);
-  const [catalogProducts, setCatalogProducts] = useState<TopupProduct[]>(() =>
-    CATALOG_PRODUCTS.map((p, idx) => ({
-      ...p,
-      isActive: true,
-      sortOrder: idx,
-      packages: p.packages.map((pkg) => ({
-        ...pkg,
-        isActive: true,
-        inStock: true,
-      })),
-    }))
-  );
+  const [catalogProducts, setCatalogProducts] = useState<TopupProduct[]>([]);
   const [isCatalogCloudBacked, setIsCatalogCloudBacked] =
     useState<boolean>(false);
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodConfig[]>(() => DEFAULT_PAYMENT_METHODS);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogRetryKey, setCatalogRetryKey] = useState<number>(0);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodConfig[]>([]);
   const [paymentMethodsLoading, setPaymentMethodsLoading] = useState<boolean>(true);
-  const [depositMethods, setDepositMethods] = useState<DepositMethodConfig[]>(() => DEFAULT_DEPOSIT_METHODS);
+  const [paymentMethodsError, setPaymentMethodsError] = useState<string | null>(null);
+  const [paymentMethodsRetryKey, setPaymentMethodsRetryKey] = useState<number>(0);
+  const [depositMethods, setDepositMethods] = useState<DepositMethodConfig[]>([]);
   const [depositMethodsLoading, setDepositMethodsLoading] = useState<boolean>(true);
+  const [depositMethodsError, setDepositMethodsError] = useState<string | null>(null);
+  const [depositMethodsRetryKey, setDepositMethodsRetryKey] = useState<number>(0);
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   const [couponsLoading, setCouponsLoading] = useState<boolean>(true);
   const [userCouponUsages, setUserCouponUsages] = useState<CouponUsageRecord[]>([]);
@@ -245,6 +250,7 @@ export default function App() {
   const [refundRequests, setRefundRequests] = useState<RefundRequest[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [ordersLoading, setOrdersLoading] = useState<boolean>(false);
+  const [ordersHydratedUid, setOrdersHydratedUid] = useState<string | null>(null);
   const [ticketsLoading, setTicketsLoading] = useState<boolean>(false);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
   const [categories, setCategories] = useState<StoreCategory[]>(
@@ -255,7 +261,9 @@ export default function App() {
   const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
   const [bannersLoading, setBannersLoading] = useState<boolean>(true);
   const [feedLoading, setFeedLoading] = useState<boolean>(true);
-  const [feedItems, setFeedItems] = useState<FeedItem[]>(() => INITIAL_FEED_ITEMS);
+  const [feedItems, setFeedItems] = useState<FeedItem[]>([]);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [feedRetryKey, setFeedRetryKey] = useState<number>(0);
   const [cartState, setCartState] = useState<CartState>(() =>
     loadCartFromStorage()
   );
@@ -304,25 +312,30 @@ export default function App() {
 
   useEffect(() => {
     const syncRouteFromLocation = () => {
-      const next = resolveRouteViewFromUrl(
+      const next = resolveRouteStateFromUrl(
         window.location.pathname,
         window.location.hash,
         window.location.search
       );
-      if (isAdminRouteView(next)) {
+      if (isAdminRouteView(next.view)) {
         setAdminLoginDeniedEmail(null);
-        setActiveView(next);
-      } else if (
-        next === 'payment-success' ||
-        next === 'payment' ||
-        next === 'checkout' ||
-        next === 'cart' ||
-        next === 'wallet' ||
-        isPolicyRouteView(next) ||
-        next === 'home'
-      ) {
-        setActiveView(next);
+      } else {
+        setAdminVerifying(false);
       }
+      if (next.productId) {
+        setSelectedProductId(next.productId);
+      }
+      setRouteOrderId(next.orderId ?? null);
+      if (next.view === 'order-success' && next.orderId) {
+        setConfirmedCheckout((prev) => {
+          if (!prev) return prev;
+          const stillMatches = prev.orders.some(
+            (ord) => ord.id === next.orderId || ord.orderNumber === next.orderId
+          );
+          return stillMatches ? prev : null;
+        });
+      }
+      setActiveView(next.view);
     };
     window.addEventListener('hashchange', syncRouteFromLocation);
     window.addEventListener('popstate', syncRouteFromLocation);
@@ -334,21 +347,11 @@ export default function App() {
 
   useEffect(() => {
     const safetyTimer = window.setTimeout(() => {
-      setFeedLoading(false);
       setBannersLoading(false);
-      setCatalogLoading(false);
       setCategoriesLoading(false);
-      setPaymentMethodsLoading(false);
-      setDepositMethodsLoading(false);
       setCouponsLoading(false);
-    }, 2500);
+    }, 3500);
 
-    const unsubPublicFeed = subscribePublicFeed((items) => {
-      setFeedItems(items);
-      setFeedLoading(false);
-    });
-
-    let rtdbGamesActive = false;
     let hasBannersNode = false;
     let latestRtdbBanners: SiteSettings['banners'] = [];
     let latestSettingsBanners: SiteSettings['banners'] =
@@ -417,39 +420,6 @@ export default function App() {
         setBannersLoading(false);
       }
     );
-    const unsubGames = subscribeRealtimeGames(
-      (rtdbGames, isRtdbBacked) => {
-        if (isRtdbBacked) {
-          rtdbGamesActive = true;
-          setCatalogProducts(rtdbGames);
-          setIsCatalogCloudBacked(true);
-          setCatalogLoading(false);
-        }
-      },
-      () => {
-        setCatalogLoading(false);
-      }
-    );
-
-    const unsubPaymentMethods = subscribePaymentMethods(
-      (methods) => {
-        setPaymentMethods(methods);
-        setPaymentMethodsLoading(false);
-      },
-      () => {
-        setPaymentMethodsLoading(false);
-      }
-    );
-
-    const unsubDepositMethods = subscribeDepositMethods(
-      (methods) => {
-        setDepositMethods(methods);
-        setDepositMethodsLoading(false);
-      },
-      () => {
-        setDepositMethodsLoading(false);
-      }
-    );
 
     const unsubCoupons = subscribeCoupons(
       (nextCoupons) => {
@@ -461,31 +431,192 @@ export default function App() {
       }
     );
 
-    void fetchStoreCatalog()
-      .then((res) => {
-        if (!rtdbGamesActive && res.isCloudBacked && res.products.length > 0) {
-          setCatalogProducts(res.products);
-        }
-      })
-      .finally(() => {
-        setCatalogLoading(false);
-      });
-
     return () => {
       window.clearTimeout(safetyTimer);
-      unsubPublicFeed();
       unsubSettings();
       unsubThemeColor();
       unsubGlassEffect();
       unsubMaintenance();
       unsubCategories();
       unsubBanners();
-      unsubGames();
-      unsubPaymentMethods();
-      unsubDepositMethods();
       unsubCoupons();
     };
   }, []);
+
+  useEffect(() => {
+    let settled = false;
+    setFeedLoading(true);
+    setFeedError(null);
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setFeedError('Unable to load recent orders right now. Please retry.');
+        setFeedLoading(false);
+      }
+    }, 4500);
+
+    const unsubPublicFeed = subscribePublicFeed(
+      (items) => {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        setFeedItems(items);
+        setFeedError(null);
+        setFeedLoading(false);
+      },
+      () => {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        setFeedItems([]);
+        setFeedError('Unable to load recent orders from the server. Please retry.');
+        setFeedLoading(false);
+      }
+    );
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      unsubPublicFeed();
+    };
+  }, [feedRetryKey]);
+
+  useEffect(() => {
+    let rtdbGamesActive = false;
+    let rtdbSettled = false;
+    let firestoreSettled = false;
+    setCatalogLoading(true);
+    setCatalogError(null);
+
+    const timeoutId = window.setTimeout(() => {
+      if (!rtdbSettled && !firestoreSettled) {
+        setCatalogError('Unable to load the top-up catalog right now. Please retry.');
+        setCatalogLoading(false);
+      }
+    }, 4500);
+
+    const unsubGames = subscribeRealtimeGames(
+      (rtdbGames, isRtdbBacked) => {
+        rtdbSettled = true;
+        window.clearTimeout(timeoutId);
+        if (isRtdbBacked) {
+          rtdbGamesActive = true;
+          setCatalogProducts(rtdbGames);
+          setIsCatalogCloudBacked(true);
+          setCatalogError(null);
+          setCatalogLoading(false);
+        } else if (firestoreSettled) {
+          setCatalogLoading(false);
+        }
+      },
+      () => {
+        rtdbSettled = true;
+        window.clearTimeout(timeoutId);
+        if (!rtdbGamesActive && firestoreSettled) {
+          setCatalogError('Unable to load the top-up catalog from the database. Please retry.');
+        }
+        setCatalogLoading(false);
+      }
+    );
+
+    void fetchStoreCatalog()
+      .then((res) => {
+        firestoreSettled = true;
+        if (!rtdbGamesActive) {
+          if (res.isCloudBacked) {
+            setCatalogProducts(res.products);
+            setIsCatalogCloudBacked(true);
+            setCatalogError(null);
+          } else if (res.error) {
+            setCatalogError('Unable to load the top-up catalog from the database. Please retry.');
+          }
+        }
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId);
+        setCatalogLoading(false);
+      });
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      unsubGames();
+    };
+  }, [catalogRetryKey]);
+
+  useEffect(() => {
+    let settled = false;
+    setPaymentMethodsLoading(true);
+    setPaymentMethodsError(null);
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setPaymentMethodsError(
+          'Unable to load payment numbers from the server. Please retry before sending money.'
+        );
+        setPaymentMethodsLoading(false);
+      }
+    }, 4500);
+
+    const unsubPaymentMethods = subscribePaymentMethods(
+      (methods) => {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        setPaymentMethods(methods);
+        setPaymentMethodsError(null);
+        setPaymentMethodsLoading(false);
+      },
+      () => {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        setPaymentMethods([]);
+        setPaymentMethodsError(
+          'Unable to load payment numbers from the server. Please retry before sending money.'
+        );
+        setPaymentMethodsLoading(false);
+      }
+    );
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      unsubPaymentMethods();
+    };
+  }, [paymentMethodsRetryKey]);
+
+  useEffect(() => {
+    let settled = false;
+    setDepositMethodsLoading(true);
+    setDepositMethodsError(null);
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setDepositMethodsError(
+          'Unable to load deposit methods from the server. Please retry before sending money.'
+        );
+        setDepositMethodsLoading(false);
+      }
+    }, 4500);
+
+    const unsubDepositMethods = subscribeDepositMethods(
+      (methods) => {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        setDepositMethods(methods);
+        setDepositMethodsError(null);
+        setDepositMethodsLoading(false);
+      },
+      () => {
+        settled = true;
+        window.clearTimeout(timeoutId);
+        setDepositMethods([]);
+        setDepositMethodsError(
+          'Unable to load deposit methods from the server. Please retry before sending money.'
+        );
+        setDepositMethodsLoading(false);
+      }
+    );
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      unsubDepositMethods();
+    };
+  }, [depositMethodsRetryKey]);
 
   useEffect(() => {
     if (siteSettings.faviconUrl) {
@@ -511,6 +642,7 @@ export default function App() {
       setUserProfile(getEmptyUserProfile());
       setWalletBalance(0);
       setOrders([]);
+      setOrdersHydratedUid(null);
       setDeposits([]);
       setRefundRequests([]);
       setTickets([]);
@@ -520,6 +652,7 @@ export default function App() {
 
     let cancelled = false;
     setOrdersLoading(true);
+    setOrdersHydratedUid(null);
     setTicketsLoading(true);
     void Promise.all([
       ensureUserProfile(user),
@@ -569,6 +702,7 @@ export default function App() {
       .finally(() => {
         if (!cancelled) {
           setOrdersLoading(false);
+          setOrdersHydratedUid(user.uid);
           setTicketsLoading(false);
         }
       });
@@ -592,6 +726,30 @@ export default function App() {
     setAuthModalOpen(true);
   };
 
+  const syncBrowserUrl = (
+    view: AppView,
+    options?: { productId?: string; orderId?: string; replace?: boolean }
+  ) => {
+    const targetUrl = buildRouteUrlForView(view, {
+      productId:
+        options?.productId ?? (view === 'product' ? selectedProductId : undefined),
+      orderId:
+        options?.orderId ??
+        (view === 'order-success' ? routeOrderId ?? undefined : undefined),
+      currentPathname: window.location.pathname,
+      currentHash: window.location.hash,
+      currentSearch: window.location.search,
+    });
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (currentUrl !== targetUrl) {
+      if (options?.replace) {
+        window.history.replaceState(null, '', targetUrl);
+      } else {
+        window.history.pushState(null, '', targetUrl);
+      }
+    }
+  };
+
   useEffect(() => {
     if (
       !authLoading &&
@@ -604,64 +762,89 @@ export default function App() {
         activeView === 'checkout' || activeView === 'payment'
           ? 'Please sign in to proceed to checkout.'
           : 'Please sign in to access your dashboard.';
-      setActiveView(
-        activeView === 'checkout' || activeView === 'payment' ? 'cart' : 'home'
-      );
+      const fallbackView: AppView =
+        activeView === 'checkout' || activeView === 'payment' ? 'cart' : 'home';
+      setActiveView(fallbackView);
+      syncBrowserUrl(fallbackView, { replace: true });
       handleSignIn('login', msg);
+    } else if (!authLoading && !user && activeView === 'order-success' && !confirmedCheckout) {
+      setActiveView('home');
+      syncBrowserUrl('home', { replace: true });
+      handleSignIn('login', 'Please sign in to view your order history.');
     }
-  }, [authLoading, user, activeView]);
+  }, [authLoading, user, activeView, confirmedCheckout]);
 
-  const clearAdminUrlState = () => {
-    const pathLower = window.location.pathname.toLowerCase();
-    const hashLower = window.location.hash.toLowerCase();
-    const searchLower = window.location.search.toLowerCase();
+  useEffect(() => {
     if (
-      pathLower.startsWith('/admin') ||
-      pathLower.startsWith('/payment') ||
-      pathLower.startsWith('/checkout') ||
-      pathLower.startsWith('/cart') ||
-      pathLower.startsWith('/wallet') ||
-      pathLower.startsWith('/terms') ||
-      pathLower.startsWith('/refund') ||
-      pathLower.startsWith('/privacy') ||
-      pathLower.startsWith('/about') ||
-      hashLower.startsWith('#admin') ||
-      hashLower.startsWith('#payment') ||
-      hashLower.startsWith('#checkout') ||
-      hashLower.startsWith('#cart') ||
-      hashLower.startsWith('#wallet') ||
-      hashLower.startsWith('#terms') ||
-      hashLower.startsWith('#refund') ||
-      hashLower.startsWith('#privacy') ||
-      hashLower.startsWith('#about') ||
-      hashLower.startsWith('#order-success') ||
-      searchLower.includes('view=admin') ||
-      searchLower.includes('view=payment') ||
-      searchLower.includes('view=checkout') ||
-      searchLower.includes('view=cart') ||
-      searchLower.includes('view=wallet') ||
-      searchLower.includes('view=terms') ||
-      searchLower.includes('view=refund') ||
-      searchLower.includes('view=privacy') ||
-      searchLower.includes('view=about')
+      activeView !== 'order-success' ||
+      confirmedCheckout ||
+      authLoading ||
+      !user ||
+      ordersLoading ||
+      ordersHydratedUid !== user.uid
     ) {
-      window.history.replaceState(null, '', '/');
+      return;
     }
-  };
+
+    let matchedOrders: OrderRecord[] = [];
+    if (routeOrderId) {
+      matchedOrders = orders.filter(
+        (ord) => ord.id === routeOrderId || ord.orderNumber === routeOrderId
+      );
+    } else {
+      try {
+        const rawIds = window.sessionStorage.getItem(LAST_ORDER_IDS_STORAGE_KEY);
+        if (rawIds) {
+          const parsedIds = JSON.parse(rawIds);
+          if (Array.isArray(parsedIds) && parsedIds.length > 0) {
+            const idSet = new Set(parsedIds.map((id) => String(id)));
+            matchedOrders = orders.filter((ord) => idSet.has(ord.id));
+          }
+        }
+      } catch {
+        // Ignore sessionStorage read error
+      }
+    }
+
+    if (matchedOrders.length > 0) {
+      setConfirmedCheckout({ orders: matchedOrders });
+      return;
+    }
+
+    setActiveView('orders');
+    syncBrowserUrl('orders', { replace: true });
+  }, [
+    activeView,
+    confirmedCheckout,
+    authLoading,
+    user,
+    ordersLoading,
+    ordersHydratedUid,
+    orders,
+    routeOrderId,
+  ]);
 
   const handleSignOut = async () => {
     try {
       await signOutUser();
       setAdminVerifying(false);
       setAdminLoginDeniedEmail(null);
+      setConfirmedCheckout(null);
+      setRouteOrderId(null);
+      try {
+        window.sessionStorage.removeItem(LAST_ORDER_IDS_STORAGE_KEY);
+      } catch {
+        // Ignore sessionStorage error
+      }
       if (
         isAdminRouteView(activeView) ||
         isDashboardView(activeView) ||
         activeView === 'checkout' ||
-        activeView === 'payment'
+        activeView === 'payment' ||
+        activeView === 'order-success'
       ) {
         setActiveView('home');
-        clearAdminUrlState();
+        syncBrowserUrl('home', { replace: true });
       }
     } catch {
       // Ignore sign out error
@@ -671,8 +854,9 @@ export default function App() {
   const openProduct = (productId: string) => {
     setSelectedProductId(productId);
     setAdminLoginDeniedEmail(null);
+    setAdminVerifying(false);
     setActiveView('product');
-    clearAdminUrlState();
+    syncBrowserUrl('product', { productId });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -686,38 +870,13 @@ export default function App() {
       return;
     }
     setActiveView(view);
-    if (view === 'admin') {
+    if (isAdminRouteView(view)) {
       setAdminLoginDeniedEmail(null);
-      if (
-        !window.location.pathname.toLowerCase().startsWith('/admin') &&
-        !window.location.hash.toLowerCase().startsWith('#admin')
-      ) {
-        window.location.hash = 'admin';
-      }
-    } else if (view === 'payment') {
-      setAdminLoginDeniedEmail(null);
-      if (!window.location.hash.toLowerCase().startsWith('#payment')) {
-        window.location.hash = 'payment';
-      }
-    } else if (view === 'checkout') {
-      setAdminLoginDeniedEmail(null);
-      if (!window.location.hash.toLowerCase().startsWith('#checkout')) {
-        window.location.hash = 'checkout';
-      }
-    } else if (view === 'admin-login') {
-      setAdminLoginDeniedEmail(null);
-    } else if (isPolicyRouteView(view)) {
-      setAdminLoginDeniedEmail(null);
-      setAdminVerifying(false);
-      const targetPath = POLICY_PAGE_META[view].path;
-      if (window.location.pathname.toLowerCase() !== targetPath || window.location.hash) {
-        window.history.pushState(null, '', targetPath);
-      }
     } else {
       setAdminLoginDeniedEmail(null);
       setAdminVerifying(false);
-      clearAdminUrlState();
     }
+    syncBrowserUrl(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -725,13 +884,56 @@ export default function App() {
     setActiveView('home');
     setAdminLoginDeniedEmail(null);
     setAdminVerifying(false);
-    clearAdminUrlState();
+    syncBrowserUrl('home');
     window.setTimeout(() => {
       const target = document.getElementById('games-catalog');
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }, 60);
+  };
+
+  const handleHeroNavigate = (rawTarget: string) => {
+    const target = rawTarget.trim();
+    if (!target) return;
+    if (
+      target === '#games-catalog' ||
+      target === '/#games-catalog' ||
+      target === '#catalog'
+    ) {
+      scrollToGames();
+      return;
+    }
+    if (target.startsWith('#') || target.startsWith('/')) {
+      try {
+        const parsedUrl = new URL(target, window.location.origin);
+        const resolved = resolveRouteStateFromUrl(
+          parsedUrl.pathname,
+          parsedUrl.hash,
+          parsedUrl.search
+        );
+        if (resolved.view === 'product' && resolved.productId) {
+          openProduct(resolved.productId);
+          return;
+        }
+        if (resolved.view !== 'home') {
+          navigateView(resolved.view);
+          return;
+        }
+        if (parsedUrl.hash) {
+          const el = document.getElementById(parsedUrl.hash.slice(1));
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+          }
+        }
+      } catch {
+        // Fallback to home view below
+      }
+      navigateView('home');
+      return;
+    }
+    openProduct(target);
   };
 
   const visibleCategories = useMemo(
@@ -898,16 +1100,23 @@ export default function App() {
     }
     try {
       window.sessionStorage.removeItem('jolditopup_checkout_billing');
+      const orderIds = newOrders.map((ord) => ord.id).filter(Boolean);
+      if (orderIds.length > 0) {
+        window.sessionStorage.setItem(
+          LAST_ORDER_IDS_STORAGE_KEY,
+          JSON.stringify(orderIds)
+        );
+      }
     } catch {
       // Ignore sessionStorage error
     }
+    const primaryOrderId = newOrders[0]?.id ?? null;
+    setRouteOrderId(primaryOrderId);
     setCheckoutBilling(null);
     setCheckoutInitialStep(1);
     setConfirmedCheckout({ orders: newOrders, billing });
     setActiveView('order-success');
-    if (!window.location.hash.toLowerCase().startsWith('#order-success')) {
-      window.location.hash = 'order-success';
-    }
+    syncBrowserUrl('order-success', { orderId: primaryOrderId ?? undefined });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const successText =
       siteSettings.general?.orderSuccessMessage?.trim() ||
@@ -966,7 +1175,7 @@ export default function App() {
   };
 
   const renderProductCard = (product: TopupProduct) => {
-    const minPrice = Math.min(...product.packages.map((p) => p.priceBdt));
+    const minPrice = getMinProductPrice(product.packages);
     return (
       <button
         key={product.id}
@@ -994,7 +1203,7 @@ export default function App() {
               {product.deliverySpeed}
             </span>
             <span className="ml-auto font-mono-tabular text-xs font-bold px-3 py-1.5 rounded-lg bg-[var(--primary-dark)]/90 border border-[var(--primary-border)]/55 text-white shrink-0 whitespace-nowrap">
-              From {formatBdt(minPrice)}
+              {minPrice !== null ? `From ${formatBdt(minPrice)}` : 'Coming Soon'}
             </span>
           </div>
         </div>
@@ -1226,6 +1435,8 @@ export default function App() {
               general={siteSettings.general}
               loading={bannersLoading}
               onSelectProduct={openProduct}
+              onNavigate={handleHeroNavigate}
+              onScrollToGames={scrollToGames}
             />
 
             {/* Search & Category Filter Bar */}
@@ -1334,6 +1545,28 @@ export default function App() {
                   ))}
                 </div>
               </section>
+            ) : catalogError && visibleCatalog.length === 0 ? (
+              <section
+                role="alert"
+                data-testid="catalog-error-banner"
+                className="bg-rose-950/35 border border-rose-500/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-start gap-3 text-sm text-rose-200">
+                  <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold text-white">Catalog Unavailable</p>
+                    <p className="text-xs text-rose-200/90 mt-0.5">{catalogError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCatalogRetryKey((prev) => prev + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </section>
             ) : groupedSections.length > 0 ? (
               <div className="space-y-10">
                 {groupedSections.map((section) => (
@@ -1423,36 +1656,62 @@ export default function App() {
               </section>
             )}
 
-            <LatestOrdersFeed items={feedItems} loading={feedLoading} />
+            <LatestOrdersFeed
+              items={feedItems}
+              loading={feedLoading}
+              error={feedError}
+              onRetry={() => setFeedRetryKey((prev) => prev + 1)}
+            />
           </>
         )}
 
-        {activeView === 'product' && selectedProduct && (
-          <ProductOrderView
-            key={selectedProduct.id}
-            product={selectedProduct}
-            user={user}
-            walletBalance={walletBalance}
-            mfsChannels={mfsChannels}
-            generalSettings={siteSettings.general}
-            gameDescriptionSettings={siteSettings.gameDescription}
-            isBanned={Boolean(userProfile.isBanned)}
-            defaultPlayerUid={getDefaultUidForProduct(
-              selectedProduct.id,
-              userProfile.defaultFreeFireUid,
-              userProfile.defaultPubgUid
-            )}
-            onBack={() => navigateView('home')}
-            onOrderCreated={handleOrderCreated}
-            onOrderError={(msg) => showStoreToast('error', msg)}
-            onGoToOrders={() => navigateView('orders')}
-            onGoToWallet={() => navigateView('wallet')}
-            onRequestSignIn={() => handleSignIn('login', 'Please sign in to place an order.')}
-            onAddToCart={handleAddToCart}
-            onBuyNow={handleBuyNow}
-            onGoToCart={() => navigateView('cart')}
-          />
-        )}
+        {activeView === 'product' &&
+          (selectedProduct ? (
+            <ProductOrderView
+              key={selectedProduct.id}
+              product={selectedProduct}
+              user={user}
+              walletBalance={walletBalance}
+              mfsChannels={mfsChannels}
+              generalSettings={siteSettings.general}
+              gameDescriptionSettings={siteSettings.gameDescription}
+              isBanned={Boolean(userProfile.isBanned)}
+              defaultPlayerUid={getDefaultUidForProduct(
+                selectedProduct.id,
+                userProfile.defaultFreeFireUid,
+                userProfile.defaultPubgUid
+              )}
+              onBack={() => navigateView('home')}
+              onOrderCreated={handleOrderCreated}
+              onOrderError={(msg) => showStoreToast('error', msg)}
+              onGoToOrders={() => navigateView('orders')}
+              onGoToWallet={() => navigateView('wallet')}
+              onRequestSignIn={() => handleSignIn('login', 'Please sign in to place an order.')}
+              onAddToCart={handleAddToCart}
+              onBuyNow={handleBuyNow}
+              onGoToCart={() => navigateView('cart')}
+            />
+          ) : catalogLoading ? (
+            <SkeletonCard variant="game" />
+          ) : catalogError ? (
+            <section
+              role="alert"
+              className="bg-rose-950/35 border border-rose-500/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3 text-sm text-rose-200">
+                <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{catalogError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCatalogRetryKey((prev) => prev + 1)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            </section>
+          ) : null)}
 
         {activeView === 'cart' && (
           <CartView
@@ -1487,7 +1746,7 @@ export default function App() {
 
         {(activeView === 'checkout' || activeView === 'payment') && (
           <CheckoutView
-            key={activeView === 'payment' ? 'payment-page' : `checkout-step-${checkoutInitialStep}`}
+            key="checkout-flow"
             cart={cartState}
             user={user}
             profile={dashboardProfile}
@@ -1495,6 +1754,8 @@ export default function App() {
             mfsChannels={mfsChannels}
             paymentMethods={paymentMethods}
             paymentMethodsLoading={paymentMethodsLoading}
+            paymentMethodsError={paymentMethodsError}
+            onRetryPaymentMethods={() => setPaymentMethodsRetryKey((prev) => prev + 1)}
             coupons={coupons}
             couponsLoading={couponsLoading}
             userUsages={userCouponUsages}
@@ -1520,9 +1781,11 @@ export default function App() {
               navigateView('payment');
             }}
             onStepChange={(nextStep) => {
-              if (activeView === 'payment' && nextStep < 3) {
+              if (nextStep < 3) {
                 setCheckoutInitialStep(nextStep);
-                navigateView('checkout');
+                if (activeView === 'payment') {
+                  navigateView('checkout');
+                }
               } else if (activeView === 'checkout' && nextStep === 3) {
                 navigateView('payment');
               }
@@ -1593,18 +1856,42 @@ export default function App() {
           />
         )}
 
-        {activeView === 'order-success' && confirmedCheckout && (
-          <OrderSuccessView
-            orders={confirmedCheckout.orders}
-            billing={confirmedCheckout.billing}
-            paymentMethods={paymentMethods}
-            onGoToOrders={() => navigateView('orders')}
-            onContinueShopping={() => {
-              setConfirmedCheckout(null);
-              navigateView('home');
-            }}
-          />
-        )}
+        {activeView === 'order-success' &&
+          (confirmedCheckout ? (
+            <OrderSuccessView
+              orders={confirmedCheckout.orders}
+              billing={confirmedCheckout.billing}
+              paymentMethods={paymentMethods}
+              onGoToOrders={() => navigateView('orders')}
+              onContinueShopping={() => {
+                setConfirmedCheckout(null);
+                setRouteOrderId(null);
+                try {
+                  window.sessionStorage.removeItem(LAST_ORDER_IDS_STORAGE_KEY);
+                } catch {
+                  // Ignore sessionStorage error
+                }
+                navigateView('home');
+              }}
+            />
+          ) : (
+            <section
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              data-testid="order-success-loading"
+              className="max-w-2xl mx-auto py-8"
+            >
+              <div className="bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark rounded-2xl p-8 text-center space-y-3 shadow-2xl">
+                <p className="font-display text-lg font-bold text-white">
+                  Loading order confirmation...
+                </p>
+                <p className="text-sm text-slate-400">
+                  Retrieving your latest order details from your account.
+                </p>
+              </div>
+            </section>
+          ))}
 
         {isPolicyRouteView(activeView) && (
           <PolicyPageView
@@ -1627,6 +1914,8 @@ export default function App() {
             paymentMethods={paymentMethods}
             depositMethods={depositMethods}
             depositMethodsLoading={depositMethodsLoading}
+            depositMethodsError={depositMethodsError}
+            onRetryDepositMethods={() => setDepositMethodsRetryKey((prev) => prev + 1)}
             orders={orders}
             ordersLoading={ordersLoading}
             deposits={deposits}
@@ -1655,7 +1944,7 @@ export default function App() {
                 Verifying Administrator Access...
               </p>
               <p className="text-sm text-slate-400">
-                Checking account permissions in Firebase Realtime Database.
+                Checking account permissions for your session.
               </p>
             </section>
           ) : isAdmin && user && !adminVerifying ? (
@@ -1768,6 +2057,7 @@ export default function App() {
                 setAdminVerifying(false);
                 setAdminLoginDeniedEmail(null);
                 setActiveView('admin');
+                syncBrowserUrl('admin', { replace: true });
               }}
               onAccessDenied={(attemptedEmail) => {
                 setAdminVerifying(false);

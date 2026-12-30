@@ -189,7 +189,7 @@ export function AdminUsersSection({
         const fixedCount = await onFixGoogleEmails();
         if (fixedCount > 0) {
           setSuccessMsg(
-            `Updated ${fixedCount} Google account${fixedCount === 1 ? '' : 's'} in Firestore.`
+            `Updated ${fixedCount} Google account${fixedCount === 1 ? '' : 's'}.`
           );
         } else if (!silentIfZero) {
           setSuccessMsg(
@@ -290,7 +290,7 @@ export function AdminUsersSection({
       await onToggleAdminRole(target.uid, target.email, nextIsAdmin);
       setSuccessMsg(
         nextIsAdmin
-          ? `${target.displayName} is now an Admin (synced to Firestore & RTDB).`
+          ? `${target.displayName} is now an Admin.`
           : `${target.displayName} has been changed to User.`
       );
     } catch (err) {

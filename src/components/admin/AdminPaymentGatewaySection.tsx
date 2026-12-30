@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -10,6 +11,7 @@ import {
   KeyRound,
   Loader2,
   Plus,
+  RefreshCw,
   Save,
   ShieldCheck,
   Smartphone,
@@ -83,6 +85,7 @@ export function AdminPaymentGatewaySection({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formState, setFormState] = useState<PaymentMethodConfig>(DEFAULT_NEW_METHOD);
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
+  const [uploadingQrImage, setUploadingQrImage] = useState<boolean>(false);
   const [modalErr, setModalErr] = useState<string | null>(null);
 
   // Automated Gateways State
@@ -91,6 +94,8 @@ export function AdminPaymentGatewaySection({
   );
   const [secrets, setSecrets] = useState<PaymentGatewaySecrets>(EMPTY_SECRETS);
   const [loadingSecrets, setLoadingSecrets] = useState<boolean>(true);
+  const [secretsLoadFailed, setSecretsLoadFailed] = useState<boolean>(false);
+  const [secretsLoadError, setSecretsLoadError] = useState<string | null>(null);
   const [showSecrets, setShowSecrets] = useState<boolean>(false);
   const [savingGateways, setSavingGateways] = useState<boolean>(false);
   const [gatewayMsg, setGatewayMsg] = useState<string | null>(null);
@@ -106,21 +111,38 @@ export function AdminPaymentGatewaySection({
     }
   }, [paymentGateways]);
 
+  const loadSecrets = useCallback(async (isActiveCheck?: () => boolean) => {
+    setLoadingSecrets(true);
+    setSecretsLoadFailed(false);
+    setSecretsLoadError(null);
+    try {
+      const res = await fetchPaymentGatewaySecretsAdmin();
+      if (!isActiveCheck || isActiveCheck()) {
+        setSecrets(res);
+      }
+    } catch (err) {
+      if (!isActiveCheck || isActiveCheck()) {
+        setSecretsLoadFailed(true);
+        setSecretsLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load existing payment gateway secrets.'
+        );
+      }
+    } finally {
+      if (!isActiveCheck || isActiveCheck()) {
+        setLoadingSecrets(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    setLoadingSecrets(true);
-    void fetchPaymentGatewaySecretsAdmin()
-      .then((res) => {
-        if (active) setSecrets(res);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingSecrets(false);
-      });
+    void loadSecrets(() => active);
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadSecrets]);
 
   const handleToggleActive = async (id: string, currentActive: boolean) => {
     const updated = methods.map((m) =>
@@ -221,6 +243,21 @@ export function AdminPaymentGatewaySection({
     }
   };
 
+  const handleModalQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingQrImage(true);
+    setModalErr(null);
+    try {
+      const res = await uploadToCloudinary(file, { folder: 'joldi_gateways' });
+      setFormState((prev) => ({ ...prev, qrImageUrl: res.secure_url }));
+    } catch (err) {
+      setModalErr(err instanceof Error ? err.message : 'Failed to upload QR code image.');
+    } finally {
+      setUploadingQrImage(false);
+    }
+  };
+
   const handleSaveModalForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setModalErr(null);
@@ -235,15 +272,18 @@ export function AdminPaymentGatewaySection({
       return;
     }
 
+    const cleanQrImageUrl = (formState.qrImageUrl ?? '').trim();
     const normalizedItem: PaymentMethodConfig = {
-      ...formState,
       id: formState.id.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-'),
       name: formState.name.trim(),
+      type: formState.type,
       logoUrl: formState.logoUrl.trim(),
+      ...(cleanQrImageUrl ? { qrImageUrl: cleanQrImageUrl } : {}),
       number: formState.number.trim(),
       accountName: formState.accountName.trim(),
       instructions: formState.instructions.trim(),
       shortDescription: formState.shortDescription.trim(),
+      active: formState.active !== false,
       order: Number.isFinite(formState.order) ? Math.max(1, Math.round(formState.order)) : methods.length + 1,
     };
 
@@ -275,6 +315,13 @@ export function AdminPaymentGatewaySection({
     e.preventDefault();
     setGatewayMsg(null);
     setGatewayErr(null);
+
+    if (loadingSecrets || secretsLoadFailed) {
+      setGatewayErr(
+        'Cannot save API credentials because existing secrets failed to load. Click "Retry Load" first so stored keys are not overwritten.'
+      );
+      return;
+    }
 
     const nextConfig: AutomatedGatewaySettings = {
       ...gatewayConfig,
@@ -732,14 +779,41 @@ export function AdminPaymentGatewaySection({
 
             <button
               type="submit"
-              disabled={savingGateways || loadingSecrets}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              disabled={savingGateways || loadingSecrets || secretsLoadFailed}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg cursor-pointer"
             >
               {savingGateways ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Save className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{savingGateways ? 'Saving...' : 'Save API Config'}</span>
             </button>
           </div>
         </div>
+
+        {secretsLoadFailed && (
+          <div
+            role="alert"
+            data-testid="secrets-load-error-alert"
+            className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-bold">Existing API secrets failed to load — saving is disabled.</p>
+                <p className="mt-0.5 text-amber-800 break-words">
+                  {secretsLoadError || 'Retry loading before making changes so stored keys are not overwritten with blank values.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadSecrets()}
+              disabled={loadingSecrets}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer disabled:opacity-60 shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingSecrets ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Retry Load</span>
+            </button>
+          </div>
+        )}
 
         {/* EmonPay Automated Gateway */}
         <div className="p-4 sm:p-5 rounded-xl border border-cyan-200 bg-cyan-50/70 space-y-3">
@@ -849,12 +923,13 @@ export function AdminPaymentGatewaySection({
               <input
                 id="ssl-store-pass"
                 type={showSecrets ? 'text' : 'password'}
+                disabled={loadingSecrets || secretsLoadFailed}
                 value={secrets.sslcommerzStorePassword}
                 onChange={(e) =>
                   setSecrets((prev) => ({ ...prev, sslcommerzStorePassword: e.target.value }))
                 }
-                placeholder={loadingSecrets ? 'Loading...' : 'Store password'}
-                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                placeholder={loadingSecrets ? 'Loading...' : secretsLoadFailed ? 'Load failed — retry above' : 'Store password'}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
@@ -911,10 +986,11 @@ export function AdminPaymentGatewaySection({
               <input
                 id="bkash-app-key"
                 type={showSecrets ? 'text' : 'password'}
+                disabled={loadingSecrets || secretsLoadFailed}
                 value={secrets.bkashAppKey}
                 onChange={(e) => setSecrets((prev) => ({ ...prev, bkashAppKey: e.target.value }))}
-                placeholder={loadingSecrets ? 'Loading...' : 'App Key'}
-                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                placeholder={loadingSecrets ? 'Loading...' : secretsLoadFailed ? 'Load failed — retry above' : 'App Key'}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
             <div>
@@ -924,10 +1000,11 @@ export function AdminPaymentGatewaySection({
               <input
                 id="bkash-app-secret"
                 type={showSecrets ? 'text' : 'password'}
+                disabled={loadingSecrets || secretsLoadFailed}
                 value={secrets.bkashAppSecret}
                 onChange={(e) => setSecrets((prev) => ({ ...prev, bkashAppSecret: e.target.value }))}
-                placeholder={loadingSecrets ? 'Loading...' : 'App Secret'}
-                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                placeholder={loadingSecrets ? 'Loading...' : secretsLoadFailed ? 'Load failed — retry above' : 'App Secret'}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -973,10 +1050,11 @@ export function AdminPaymentGatewaySection({
               <input
                 id="nagad-public-key"
                 type={showSecrets ? 'text' : 'password'}
+                disabled={loadingSecrets || secretsLoadFailed}
                 value={secrets.nagadPublicKey}
                 onChange={(e) => setSecrets((prev) => ({ ...prev, nagadPublicKey: e.target.value }))}
-                placeholder={loadingSecrets ? 'Loading...' : 'Public Key'}
-                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                placeholder={loadingSecrets ? 'Loading...' : secretsLoadFailed ? 'Load failed — retry above' : 'Public Key'}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
             <div>
@@ -986,10 +1064,11 @@ export function AdminPaymentGatewaySection({
               <input
                 id="nagad-private-key"
                 type={showSecrets ? 'text' : 'password'}
+                disabled={loadingSecrets || secretsLoadFailed}
                 value={secrets.nagadPrivateKey}
                 onChange={(e) => setSecrets((prev) => ({ ...prev, nagadPrivateKey: e.target.value }))}
-                placeholder={loadingSecrets ? 'Loading...' : 'Private Key'}
-                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                placeholder={loadingSecrets ? 'Loading...' : secretsLoadFailed ? 'Load failed — retry above' : 'Private Key'}
+                className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)] disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -1200,6 +1279,51 @@ export function AdminPaymentGatewaySection({
                 </div>
               </div>
 
+              {formState.type === 'qr' && (
+                <div>
+                  <label htmlFor="modal-method-qr-file" className="block text-xs font-semibold text-slate-700 mb-1">
+                    QR Code Image (required unless Logo URL is your QR code)
+                  </label>
+                  <div className="flex items-start gap-3">
+                    <div className="w-16 h-16 rounded-xl bg-white border border-[var(--card-border)] flex items-center justify-center shrink-0 overflow-hidden p-1">
+                      {formState.qrImageUrl || formState.logoUrl ? (
+                        <img
+                          src={formState.qrImageUrl || formState.logoUrl}
+                          alt=""
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <CreditCard className="w-5 h-5 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <input
+                        id="modal-method-qr-file"
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingQrImage}
+                        onChange={handleModalQrUpload}
+                        className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[var(--primary-light)] file:text-[var(--primary-text)] hover:file:brightness-95 cursor-pointer"
+                      />
+                      <input
+                        id="modal-method-qrurl"
+                        type="url"
+                        value={formState.qrImageUrl ?? ''}
+                        onChange={(e) =>
+                          setFormState((prev) => ({ ...prev, qrImageUrl: e.target.value }))
+                        }
+                        placeholder="https://res.cloudinary.com/... (QR scan image)"
+                        className="w-full px-3 py-1.5 text-xs font-mono-tabular bg-[var(--surface-subtle)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+                      />
+                      <p className="text-[11px] text-slate-500">
+                        Customers only see QR payment options that have a QR or Logo image configured.
+                      </p>
+                      {uploadingQrImage && <p className="text-[11px] text-[var(--primary-text)]">Uploading QR image...</p>}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="modal-method-shortdesc" className="block text-xs font-semibold text-slate-700 mb-1">
                   Short Card Description
@@ -1251,7 +1375,7 @@ export function AdminPaymentGatewaySection({
                 </button>
                 <button
                   type="submit"
-                  disabled={uploadingLogo}
+                  disabled={uploadingLogo || uploadingQrImage}
                   className="px-5 py-2 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] disabled:opacity-60 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer shadow-xs"
                 >
                   {isAddingNew ? 'Add Method' : 'Save Changes'}

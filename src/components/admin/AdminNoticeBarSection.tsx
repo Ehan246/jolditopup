@@ -84,7 +84,7 @@ export function AdminNoticeBarSection({
                 Top Scrolling Announcement
               </h2>
               <p className="text-xs text-slate-500">
-                Saved in Realtime Database at <code className="font-mono-tabular">settings/noticeBar</code>.
+                Changes sync live to the announcement bar at the top of the store.
               </p>
             </div>
           </div>

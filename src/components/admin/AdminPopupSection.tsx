@@ -118,7 +118,7 @@ export function AdminPopupSection({
                 Homepage Modal Popup
               </h2>
               <p className="text-xs text-slate-500">
-                Stored under <code className="font-mono-tabular">settings/popup</code> in Realtime Database.
+                Changes sync live to the storefront homepage popup.
               </p>
             </div>
           </div>

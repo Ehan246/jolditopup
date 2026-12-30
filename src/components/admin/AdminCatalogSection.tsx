@@ -450,8 +450,8 @@ export function AdminCatalogSection({
             Games &amp; Packs Management
           </h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Add, edit, delete, or toggle games and services synced live under Firebase Realtime Database <code className="font-mono-tabular">games</code>. Click a game&apos;s pack badge to manage its packages.{' '}
-            {!isCloudBacked && 'First edit automatically seeds the catalog.'}
+            Add, edit, delete, or toggle games and services synced live across the storefront. Click a game&apos;s pack badge to manage its packages.{' '}
+            {!isCloudBacked && 'First edit automatically initializes the catalog.'}
           </p>
         </div>
 
@@ -1271,7 +1271,7 @@ export function AdminCatalogSection({
                   className="w-full px-3.5 py-2 text-xs font-mono bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Saved to <code className="font-mono-tabular">games/{gameForm.id || '{gameId}'}/description</code>. Leave blank to inherit the global description.
+                  Leave blank to inherit the global description.
                 </p>
               </div>
 

@@ -75,12 +75,14 @@ export function AdminDangerZoneSection({
 
   // Backup downloading state
   const [isBackingUp, setIsBackingUp] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
 
   const isPurgeConfirmed = isDeleteConfirmationValid(purgeConfirmInput);
   const isResetConfirmed = isResetWebsiteConfirmationValid(resetConfirmInput);
 
   const handleDownloadBackup = async () => {
     setIsBackingUp(true);
+    setBackupError(null);
     try {
       const jsonStr = await backupDatabaseJson(currentAdminUid);
       const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -94,8 +96,12 @@ export function AdminDangerZoneSection({
       URL.revokeObjectURL(url);
       onNotifyToast('Database backup JSON downloaded successfully.');
     } catch (err) {
-      console.error('[AdminDangerZoneSection] Backup error:', err);
-      onNotifyToast('Failed to generate database backup JSON.');
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to generate database backup JSON.';
+      setBackupError(msg);
+      onNotifyToast(msg);
     } finally {
       setIsBackingUp(false);
     }
@@ -110,7 +116,7 @@ export function AdminDangerZoneSection({
     try {
       const summary = await clearTransactionalDataAdmin((prog) => {
         setPurgeProgress(prog);
-      });
+      }, purgeConfirmInput);
 
       setLastPurgeSummary(summary);
       onDataCleared(summary);
@@ -121,12 +127,12 @@ export function AdminDangerZoneSection({
       setPurgeConfirmInput('');
       setPurgeProgress(null);
     } catch (err) {
-      console.error('[AdminDangerZoneSection] Purge error:', err);
       const msg =
         err instanceof Error
           ? err.message
-          : 'Failed to purge transactional data from Firestore.';
+          : 'Failed to purge transactional data.';
       setPurgeError(msg);
+      onNotifyToast(msg);
       setIsPurging(false);
     }
   };
@@ -143,7 +149,8 @@ export function AdminDangerZoneSection({
         { reseed: reseedChecked },
         (prog) => {
           setResetProgress(prog);
-        }
+        },
+        resetConfirmInput
       );
 
       setLastResetSummary(summary);
@@ -155,12 +162,12 @@ export function AdminDangerZoneSection({
       setResetConfirmInput('');
       setResetProgress(null);
     } catch (err) {
-      console.error('[AdminDangerZoneSection] Full reset error:', err);
       const msg =
         err instanceof Error
           ? err.message
           : 'Failed to perform full website reset.';
       setResetError(msg);
+      onNotifyToast(msg);
       setIsResetting(false);
     }
   };
@@ -206,7 +213,7 @@ export function AdminDangerZoneSection({
               Download Database Backup (JSON)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Export all Firestore collections and RTDB nodes into a secure JSON file before resetting or purging.
+              Export all store records, user accounts, and site settings into a secure JSON file before resetting or purging.
             </p>
           </div>
         </div>
@@ -230,6 +237,26 @@ export function AdminDangerZoneSection({
           )}
         </button>
       </div>
+
+      {backupError && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-rose-950/60 border border-rose-500/60 text-rose-200 flex items-start justify-between gap-3 text-xs sm:text-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{backupError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBackupError(null)}
+            className="text-rose-400 hover:text-white cursor-pointer shrink-0"
+            aria-label="Dismiss backup error"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* Completion Summary Cards */}
       {lastPurgeSummary && (
@@ -294,7 +321,7 @@ export function AdminDangerZoneSection({
                 Clear Transactional Data
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                Purge operational records (<code className="text-amber-300">orders</code>, <code className="text-amber-300">deposits</code>, <code className="text-amber-300">recentFeed</code>, <code className="text-amber-300">tickets</code>, <code className="text-amber-300">refundRequests</code>, <code className="text-amber-300">couponUsages</code>) while preserving user accounts, catalog games, and site settings.
+                Purge operational records (<code className="text-amber-300">orders</code>, <code className="text-amber-300">deposits</code>, <code className="text-amber-300">recentFeed</code>, <code className="text-amber-300">tickets</code>, <code className="text-amber-300">refundRequests</code>, <code className="text-amber-300">couponUsages</code>, <code className="text-amber-300">paymentTransactions</code>, <code className="text-amber-300">paymentWebhooks</code>, <code className="text-amber-300">counters</code>, <code className="text-amber-300">carts</code>) while preserving user accounts, catalog games, and site settings.
               </p>
             </div>
           </div>
@@ -339,7 +366,7 @@ export function AdminDangerZoneSection({
               <span>Collections Permanently Deleted</span>
             </div>
             <p className="text-slate-400 leading-relaxed">
-              <code className="text-amber-200">orders</code>, <code className="text-amber-200">deposits</code>, <code className="text-amber-200">recentFeed</code>, <code className="text-amber-200">tickets</code>, <code className="text-amber-200">refundRequests</code>, <code className="text-amber-200">couponUsages</code>
+              <code className="text-amber-200">orders</code>, <code className="text-amber-200">deposits</code>, <code className="text-amber-200">recentFeed</code>, <code className="text-amber-200">tickets</code>, <code className="text-amber-200">refundRequests</code>, <code className="text-amber-200">couponUsages</code>, <code className="text-amber-200">paymentTransactions</code>, <code className="text-amber-200">paymentWebhooks</code>, <code className="text-amber-200">counters</code>, <code className="text-amber-200">carts</code>
             </p>
           </div>
           <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-800/40 space-y-1.5">
@@ -348,7 +375,7 @@ export function AdminDangerZoneSection({
               <span>Preserved Data (NOT Deleted)</span>
             </div>
             <p className="text-slate-400 leading-relaxed">
-              <code className="text-emerald-200">users</code>, <code className="text-emerald-200">catalogProducts</code>, <code className="text-emerald-200">siteSettings</code>, <code className="text-emerald-200">coupons</code>, and RTDB CMS settings
+              <code className="text-emerald-200">users</code>, <code className="text-emerald-200">catalogProducts</code>, <code className="text-emerald-200">siteSettings</code>, <code className="text-emerald-200">coupons</code>, <code className="text-emerald-200">adminAuditLogs</code>, and live CMS settings
             </p>
           </div>
         </div>
@@ -369,7 +396,7 @@ export function AdminDangerZoneSection({
                 </span>
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                Wipe EVERYTHING across Firestore and Realtime Database. Deletes all orders, deposits, coupons, catalog products, and user accounts (except your admin account).
+                Wipe EVERYTHING across the store database. Deletes all orders, deposits, coupons, catalog products, and user accounts (except your admin account).
               </p>
             </div>
           </div>
@@ -395,10 +422,10 @@ export function AdminDangerZoneSection({
             <span>What happens during a Full Website Reset:</span>
           </div>
           <ul className="list-disc list-inside space-y-1 text-slate-300">
-            <li>Deletes all documents in <code className="font-mono text-rose-300">orders</code>, <code className="font-mono text-rose-300">deposits</code>, <code className="font-mono text-rose-300">recentFeed</code>, <code className="font-mono text-rose-300">tickets</code>, <code className="font-mono text-rose-300">refundRequests</code>, <code className="font-mono text-rose-300">couponUsages</code>, <code className="font-mono text-rose-300">coupons</code>, and <code className="font-mono text-rose-300">catalogProducts</code>.</li>
-            <li>Deletes all user documents in <code className="font-mono text-rose-300">users</code> <strong className="text-white">except your admin profile</strong> (<code className="font-mono text-xs">{currentAdminUid}</code>).</li>
-            <li>Clears RTDB nodes (<code className="font-mono text-rose-300">games</code>, <code className="font-mono text-rose-300">banners</code>, <code className="font-mono text-rose-300">settings</code>), preserving your admin auth access.</li>
-            <li>Optionally re-seeds default games, categories, and banners so the site is instantly playable.</li>
+            <li>Deletes all documents in <code className="font-mono text-rose-300">orders</code>, <code className="font-mono text-rose-300">deposits</code>, <code className="font-mono text-rose-300">recentFeed</code>, <code className="font-mono text-rose-300">tickets</code>, <code className="font-mono text-rose-300">refundRequests</code>, <code className="font-mono text-rose-300">couponUsages</code>, <code className="font-mono text-rose-300">paymentTransactions</code>, <code className="font-mono text-rose-300">paymentWebhooks</code>, <code className="font-mono text-rose-300">counters</code>, <code className="font-mono text-rose-300">carts</code>, <code className="font-mono text-rose-300">coupons</code>, <code className="font-mono text-rose-300">catalogProducts</code>, <code className="font-mono text-rose-300">siteSettings</code>, and <code className="font-mono text-rose-300">adminAuditLogs</code>.</li>
+            <li>Deletes all user documents in <code className="font-mono text-rose-300">users</code> and <code className="font-mono text-rose-300">admins</code> <strong className="text-white">except your admin profile</strong> (<code className="font-mono text-xs">{currentAdminUid}</code>).</li>
+            <li>Clears live catalog games, banners, and site settings while preserving your active admin access.</li>
+            <li>Optionally re-seeds default games, categories, banners, and all site settings so the site is instantly usable.</li>
           </ul>
         </div>
       </div>

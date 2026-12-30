@@ -348,7 +348,6 @@ export function subscribeMaintenanceSettings(
     maintenanceRef,
     (snapshot) => {
       if (!snapshot.exists()) {
-        console.log('Maintenance data fetched:', null);
         onUpdate(
           { ...DEFAULT_MAINTENANCE_SETTINGS, enabled: false },
           { exists: false }
@@ -356,14 +355,15 @@ export function subscribeMaintenanceSettings(
         return;
       }
       const rawVal = snapshot.val();
-      console.log('Maintenance data fetched:', rawVal);
       onUpdate(
         normalizeMaintenanceSettings(rawVal, DEFAULT_MAINTENANCE_SETTINGS),
         { exists: true }
       );
     },
     (error) => {
-      console.warn('Realtime maintenance listener fallback:', error.message);
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+        console.warn('Realtime maintenance listener fallback:', error.message);
+      }
       onUpdate(
         { ...DEFAULT_MAINTENANCE_SETTINGS, enabled: false },
         { exists: false }
@@ -374,7 +374,7 @@ export function subscribeMaintenanceSettings(
 
 export function subscribePaymentMethods(
   onUpdate: (methods: PaymentMethodConfig[], meta: { exists: boolean }) => void,
-  onError?: () => void
+  onError?: (message?: string) => void
 ): () => void {
   const methodsRef = ref(rtdb, 'settings/paymentGateways');
   return onValue(
@@ -390,12 +390,10 @@ export function subscribePaymentMethods(
       onUpdate(normalized, { exists });
     },
     (error) => {
-      console.warn('Realtime payment methods listener fallback:', error.message);
-      onUpdate(
-        normalizePaymentMethodsRtdb(null, false, DEFAULT_PAYMENT_METHODS),
-        { exists: false }
-      );
-      onError?.();
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+        console.warn('Realtime payment methods listener error:', error.message);
+      }
+      onError?.(error.message);
     }
   );
 }
@@ -451,7 +449,7 @@ export function subscribeRealtimeBanners(
 
 export function subscribeRealtimeGames(
   onUpdate: (games: TopupProduct[], isRtdbBacked: boolean) => void,
-  onError?: () => void
+  onError?: (message?: string) => void
 ): () => void {
   const gamesRef = ref(rtdb, 'games');
   return onValue(
@@ -464,8 +462,10 @@ export function subscribeRealtimeGames(
       onUpdate(normalizeRealtimeGames(snapshot.val()), true);
     },
     (error) => {
-      console.warn('Realtime games listener fallback:', error.message);
-      onError?.();
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+        console.warn('Realtime games listener error:', error.message);
+      }
+      onError?.(error.message);
     }
   );
 }
@@ -704,11 +704,12 @@ export function subscribeEmonPayDeposit(
     ref(rtdb, EMONPAY_DEPOSIT_PATH),
     (snapshot) => {
       const data = snapshot.val();
-      console.log('automatedGateways:', { emonpay: data });
       onUpdate(normalizeEmonPayDeposit(data));
     },
     (error) => {
-      console.warn('EmonPay deposit setting unavailable:', error.message);
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+        console.warn('EmonPay deposit setting unavailable:', error.message);
+      }
       onUpdate(EMONPAY_DEPOSIT_DEFAULTS);
     }
   );
@@ -952,7 +953,7 @@ export async function deleteGameRtdb(
 
 export function subscribeDepositMethods(
   onUpdate: (methods: DepositMethodConfig[], meta: { exists: boolean }) => void,
-  onError?: () => void
+  onError?: (message?: string) => void
 ): () => void {
   const methodsRef = ref(rtdb, 'settings/depositMethods');
   return onValue(
@@ -968,12 +969,10 @@ export function subscribeDepositMethods(
       onUpdate(normalized, { exists });
     },
     (error) => {
-      console.warn('Realtime deposit methods listener fallback:', error.message);
-      onUpdate(
-        normalizeDepositMethodsRtdb(null, false, DEFAULT_DEPOSIT_METHODS),
-        { exists: false }
-      );
-      onError?.();
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+        console.warn('Realtime deposit methods listener error:', error.message);
+      }
+      onError?.(error.message);
     }
   );
 }

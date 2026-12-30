@@ -5,6 +5,7 @@ import type {
   OrderRecord,
   PaymentMethodConfig,
 } from '../../types/store';
+import { isManualPaymentOrder } from '../../utils/adminLogic';
 import { formatPaymentMethodLabel } from '../../utils/checkoutLogic';
 import { formatBdt } from '../../utils/orderLogic';
 import { SkeletonRow } from '../Skeletons';
@@ -61,7 +62,7 @@ export function AdminPaymentsSection({
 
   const items = useMemo<UnifiedPaymentItem[]>(() => {
     const orderPayments: UnifiedPaymentItem[] = orders
-      .filter((o) => o.status === 'Pending' || o.paymentMethod !== 'wallet')
+      .filter((o) => isManualPaymentOrder(o))
       .map((o) => ({
         key: `ord_${o.id}`,
         kind: 'order',
@@ -134,7 +135,7 @@ export function AdminPaymentsSection({
       if (item.kind === 'order' && item.rawOrder) {
         if (decision === 'approve') {
           await onApproveOrderPayment(item.rawOrder.id);
-          const msg = `Approved payment for Order #${item.refNumber} and marked Completed.`;
+          const msg = `Approved payment for Order #${item.refNumber} and marked Paid.`;
           setSuccessMsg(msg);
           onNotifyToast?.(msg);
         } else {
@@ -176,7 +177,7 @@ export function AdminPaymentsSection({
             Payments
           </h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Review pending orders and wallet deposits with paymentMethod, senderNumber, and TrxID, then Approve (Completed) or Reject (Cancelled).
+            Review pending manual orders and wallet deposits with paymentMethod, senderNumber, and TrxID, then Approve (Paid) or Reject (Cancelled).
           </p>
         </div>
 
@@ -428,10 +429,14 @@ export function AdminPaymentsSection({
                           className={
                             item.status === 'Completed'
                               ? 'text-emerald-700'
-                              : item.status === 'Rejected' ||
-                                  item.status === 'Cancelled'
-                                ? 'text-rose-600'
-                                : 'text-amber-700'
+                              : item.status === 'Paid'
+                                ? 'text-cyan-700'
+                                : item.status === 'Processing'
+                                  ? 'text-indigo-700'
+                                  : item.status === 'Rejected' ||
+                                      item.status === 'Cancelled'
+                                    ? 'text-rose-600'
+                                    : 'text-amber-700'
                           }
                         >
                           {item.status}

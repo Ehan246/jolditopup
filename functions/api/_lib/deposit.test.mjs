@@ -74,3 +74,30 @@ test('fallback credits deposit only when stored create-time txnId matches', asyn
   assert.equal(fbMatch.db['users/u1'].walletBalance, 600);
   assert.equal(fbMatch.db['deposits/dep1'].status, 'Completed');
 });
+
+test('finalizeDeposit enforces WALLET_BALANCE_CAP_BDT inside transaction and flags without crediting', async () => {
+  const fbCap = fakeFirebase();
+  let rollbackCalls = 0;
+  fbCap.fsRollback = async () => { rollbackCalls += 1; };
+  fbCap.db['users/u1'].walletBalance = 499600;
+
+  await assert.rejects(
+    run(fbCap),
+    (err) => err.statusCode === 409 && /maximum wallet balance/i.test(err.message)
+  );
+  assert.equal(rollbackCalls, 0);
+  assert.equal(fbCap.db['users/u1'].walletBalance, 499600);
+  assert.equal(fbCap.db['deposits/dep1'], undefined);
+  assert.equal(fbCap.db['paymentWebhooks/mp_TX12345'], undefined);
+  assert.equal(fbCap.db['paymentTransactions/dep1'].processed, false);
+  assert.equal(fbCap.db['paymentTransactions/dep1'].status, 'Failed');
+  assert.equal(fbCap.db['paymentTransactions/dep1'].flagged, true);
+  assert.equal(fbCap.db['paymentTransactions/dep1'].flagReason, 'WALLET_BALANCE_CAP_EXCEEDED');
+
+  // Exact cap boundary succeeds cleanly
+  const fbExact = fakeFirebase();
+  fbExact.db['users/u1'].walletBalance = 499500;
+  assert.equal((await run(fbExact)).alreadyProcessed, false);
+  assert.equal(fbExact.db['users/u1'].walletBalance, 500000);
+  assert.equal(fbExact.db['deposits/dep1'].status, 'Completed');
+});

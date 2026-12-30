@@ -37,6 +37,8 @@ interface UserDashboardProps {
   paymentMethods?: PaymentMethodConfig[];
   depositMethods?: DepositMethodConfig[];
   depositMethodsLoading?: boolean;
+  depositMethodsError?: string | null;
+  onRetryDepositMethods?: () => void;
   orders: OrderRecord[];
   ordersLoading: boolean;
   deposits: DepositRecord[];
@@ -64,6 +66,8 @@ export function UserDashboard({
   paymentMethods,
   depositMethods,
   depositMethodsLoading,
+  depositMethodsError,
+  onRetryDepositMethods,
   orders,
   ordersLoading,
   deposits,
@@ -343,6 +347,8 @@ export function UserDashboard({
               walletBalance={profile.walletBalance}
               depositMethods={depositMethods}
               depositMethodsLoading={depositMethodsLoading}
+              depositMethodsError={depositMethodsError}
+              onRetryDepositMethods={onRetryDepositMethods}
               mfsChannels={mfsChannels}
               generalSettings={generalSettings}
               brandLogoUrl={brandLogoUrl}

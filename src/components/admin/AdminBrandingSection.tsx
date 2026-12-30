@@ -148,7 +148,7 @@ export function AdminBrandingSection({
         logoInput.trim()
       );
 
-      const msg = 'Favicon resized to 32×32, saved to Realtime Database, and updated in browser tab.';
+      const msg = 'Favicon resized to 32×32, saved, and updated in browser tab.';
       setBrandingMsg(msg);
       onNotifyToast?.(msg);
     } catch (err) {
@@ -250,7 +250,7 @@ export function AdminBrandingSection({
                 Brand Identity &amp; Browser Icon
               </h2>
               <p className="text-xs text-slate-500">
-                Stored in Realtime Database under <code className="font-mono-tabular">settings</code>.
+                Changes sync live across the store header and browser tab.
               </p>
             </div>
           </div>

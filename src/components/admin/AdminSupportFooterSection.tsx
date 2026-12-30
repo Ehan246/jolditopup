@@ -154,7 +154,7 @@ export function AdminSupportFooterSection({
     setSavingFooter(true);
     try {
       await onSaveFooter(footerForm);
-      const msg = 'Dynamic footer settings saved to Realtime Database (settings/footer).';
+      const msg = 'Dynamic footer settings saved and published live.';
       setFooterMsg(msg);
       onNotifyToast?.(msg);
     } catch (err) {
@@ -266,7 +266,7 @@ export function AdminSupportFooterSection({
                 Dynamic Footer Management
               </h2>
               <p className="text-xs text-slate-500">
-                Stored in Realtime Database at <code className="font-mono-tabular">settings/footer</code> and synced to the storefront footer.
+                Changes sync live to the storefront footer.
               </p>
             </div>
           </div>
@@ -549,7 +549,7 @@ export function AdminSupportFooterSection({
                 Support Channels &amp; Ticket Options
               </h2>
               <p className="text-xs text-slate-500">
-                Configure WhatsApp, Telegram, Email, and customer ticket categories in <code className="font-mono-tabular">settings/support</code>.
+                Configure WhatsApp, Telegram, Email, and customer ticket categories.
               </p>
             </div>
           </div>
@@ -610,7 +610,7 @@ export function AdminSupportFooterSection({
               className="w-full px-3 py-2 text-sm font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              Saved to <code className="font-mono-tabular">settings/support/whatsapp</code>. Leave blank to hide.
+              Leave blank to hide the floating WhatsApp button.
             </p>
           </div>
 

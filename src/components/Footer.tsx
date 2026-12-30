@@ -73,7 +73,11 @@ export function Footer({
 
   const renderFooterLink = (link: FooterLink) => {
     const target = link.target.trim();
-    if (/^https?:\/\//i.test(target)) {
+    if (!isSafeHttpOrRelativeUrl(target, true)) {
+      return null;
+    }
+
+    if (/^https?:\/\//i.test(target) && isSafeHttpOrRelativeUrl(target, false)) {
       return (
         <a
           href={target}
@@ -208,18 +212,22 @@ export function Footer({
         <div>
           <h3 className="text-sm font-semibold text-white">Popular Top-Ups</h3>
           <ul className="mt-3 space-y-2 text-sm">
-            {data.popularLinks.map((link) => (
-              <li key={link.id}>{renderFooterLink(link)}</li>
-            ))}
+            {data.popularLinks
+              .filter((link) => isSafeHttpOrRelativeUrl(link.target, true))
+              .map((link) => (
+                <li key={link.id}>{renderFooterLink(link)}</li>
+              ))}
           </ul>
         </div>
 
         <div>
           <h3 className="text-sm font-semibold text-white">Support &amp; Account</h3>
           <ul className="mt-3 space-y-2 text-sm">
-            {data.supportLinks.map((link) => (
-              <li key={link.id}>{renderFooterLink(link)}</li>
-            ))}
+            {data.supportLinks
+              .filter((link) => isSafeHttpOrRelativeUrl(link.target, true))
+              .map((link) => (
+                <li key={link.id}>{renderFooterLink(link)}</li>
+              ))}
             {helplineLine && (
               <li className="text-xs text-slate-400 pt-1">
                 Helpline: {helplineLine}

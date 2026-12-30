@@ -16,11 +16,6 @@ import {
 } from 'firebase/firestore';
 import { updateProfile, type User } from 'firebase/auth';
 import { get, ref } from 'firebase/database';
-import {
-  CATALOG_PRODUCTS,
-  INITIAL_FEED_ITEMS,
-  MFS_CHANNELS,
-} from '../data/catalog';
 import { auth, db, handleFirestoreError, OperationType, rtdb } from '../firebase';
 import type {
   CartItem,
@@ -36,14 +31,14 @@ import type {
   SignInMethod,
   SupportTicket,
   TicketCategory,
-  TopupPackage,
   TopupProduct,
   UserProfile,
 } from '../types/store';
 import {
-  allocateDiscountAcrossItems,
   clampQuantity,
   normalizeCouponCode,
+  REDACTED_CART_PLACEHOLDER,
+  redactOrderDetails,
   sanitizeCartItem,
   sanitizeCartState,
 } from '../utils/cartLogic';
@@ -53,9 +48,6 @@ import {
   normalizeCustomInputFields,
 } from '../utils/adminLogic';
 import {
-  computeWalletDeduction,
-  generateOrderNumber,
-  maskCustomerName,
   resolveRealCustomerName,
   selectLatestFeedItems,
 } from '../utils/orderLogic';
@@ -64,13 +56,11 @@ import {
   generateTicketNumber,
   validateRefundReason,
 } from '../utils/dashboardLogic';
-import { countUserCouponUses, validateDynamicCoupon } from '../utils/couponLogic';
 import {
   buildExistingUserProfileSyncPatch,
   buildNewUserProfileFields,
   resolveFirebaseUserEmail,
 } from '../utils/userProfileSync';
-import { fetchUserCouponUsages, mapCouponSnapshotDoc } from './couponService';
 
 export function tsToMillis(val: unknown): number {
   if (val && typeof val === 'object' && 'toMillis' in val) {
@@ -303,21 +293,14 @@ export async function updateUserProfileDetails(
 export async function fetchStoreCatalog(): Promise<{
   products: TopupProduct[];
   isCloudBacked: boolean;
+  error?: string;
 }> {
   try {
     const q = query(collection(db, 'catalogProducts'), limit(120));
     const snap = await getDocs(q);
     if (snap.empty) {
       return {
-        products: CATALOG_PRODUCTS.map((p, idx) => ({
-          ...p,
-          isActive: p.isActive ?? true,
-          sortOrder: idx,
-          packages: p.packages.map((pkg) => ({
-            ...pkg,
-            isActive: pkg.isActive ?? true,
-          })),
-        })),
+        products: [],
         isCloudBacked: false,
       };
     }
@@ -374,18 +357,11 @@ export async function fetchStoreCatalog(): Promise<{
       .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
 
     return { products: items, isCloudBacked: true };
-  } catch {
+  } catch (error) {
     return {
-      products: CATALOG_PRODUCTS.map((p, idx) => ({
-        ...p,
-        isActive: p.isActive ?? true,
-        sortOrder: idx,
-        packages: p.packages.map((pkg) => ({
-          ...pkg,
-          isActive: pkg.isActive ?? true,
-        })),
-      })),
+      products: [],
       isCloudBacked: false,
+      error: error instanceof Error ? error.message : 'Unable to load catalog.',
     };
   }
 }
@@ -394,11 +370,11 @@ export async function fetchPaymentChannels(): Promise<MfsChannel[]> {
   try {
     const snap = await getDoc(doc(db, 'siteSettings', 'paymentChannels'));
     if (!snap.exists()) {
-      return MFS_CHANNELS.map((c) => ({ ...c, isActive: true }));
+      return [];
     }
     const data = snap.data();
     if (!Array.isArray(data.channels) || data.channels.length === 0) {
-      return MFS_CHANNELS.map((c) => ({ ...c, isActive: true }));
+      return [];
     }
     return data.channels.map((ch: Record<string, unknown>) => ({
       id: (ch.id as MfsChannel['id']) ?? 'bkash',
@@ -410,7 +386,7 @@ export async function fetchPaymentChannels(): Promise<MfsChannel[]> {
       isActive: ch.isActive !== false,
     }));
   } catch {
-    return MFS_CHANNELS.map((c) => ({ ...c, isActive: true }));
+    return [];
   }
 }
 
@@ -527,21 +503,18 @@ function mapFeedSnapshotDocs(
 
 export async function fetchPublicFeed(): Promise<FeedItem[]> {
   const path = 'recentFeed';
-  try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(20));
-    const snap = await getDocs(q);
-    if (snap.empty) {
-      return selectLatestFeedItems(INITIAL_FEED_ITEMS, 10);
-    }
-    const cloudItems = mapFeedSnapshotDocs(snap.docs);
-    return selectLatestFeedItems(cloudItems, 10);
-  } catch {
-    return selectLatestFeedItems(INITIAL_FEED_ITEMS, 10);
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(20));
+  const snap = await getDocs(q);
+  if (snap.empty) {
+    return [];
   }
+  const cloudItems = mapFeedSnapshotDocs(snap.docs);
+  return selectLatestFeedItems(cloudItems, 10);
 }
 
 export function subscribePublicFeed(
-  onUpdate: (items: FeedItem[]) => void
+  onUpdate: (items: FeedItem[]) => void,
+  onError?: (message?: string) => void
 ): () => void {
   const path = 'recentFeed';
   const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(20));
@@ -549,230 +522,19 @@ export function subscribePublicFeed(
     q,
     (snap) => {
       if (snap.empty) {
-        onUpdate(selectLatestFeedItems(INITIAL_FEED_ITEMS, 10));
+        onUpdate([]);
         return;
       }
       const cloudItems = mapFeedSnapshotDocs(snap.docs);
       onUpdate(selectLatestFeedItems(cloudItems, 10));
     },
     (error) => {
-      console.warn('Public recentFeed listener fallback:', error.message);
-      onUpdate(selectLatestFeedItems(INITIAL_FEED_ITEMS, 10));
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+        console.warn('Public recentFeed listener error:', error.message);
+      }
+      onError?.(error.message);
     }
   );
-}
-
-export interface PlaceOrderInput {
-  user: User | null;
-  customerName: string;
-  product: TopupProduct;
-  pkg: TopupPackage;
-  quantity: number;
-  playerUid: string;
-  zoneId: string;
-  orderDetails?: Record<string, string>;
-  paymentMethod: PaymentMethodId;
-  senderNumber: string;
-  trxId: string;
-}
-
-export interface PlaceOrderResult {
-  order: OrderRecord;
-  newWalletBalance?: number;
-  feedItem: FeedItem;
-}
-
-export async function submitTopupOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
-  const totalBdt = input.pkg.priceBdt * Math.max(1, Math.min(10, input.quantity));
-  const orderNumber = generateOrderNumber(Date.now() + Math.floor(Math.random() * 1000));
-  const packageLabel =
-    input.quantity > 1 ? `${input.quantity}X ${input.pkg.label}` : input.pkg.label;
-  const status: OrderRecord['status'] = 'Pending';
-  console.log('Order created with status:', status);
-  if (!input.user) {
-    throw new Error('Authentication required. Please sign in to place an order.');
-  }
-
-  let safeName = resolveRealCustomerName(
-    input.customerName,
-    input.user.displayName
-  );
-  const cleanOrderDetails = input.orderDetails && typeof input.orderDetails === 'object'
-    ? Object.fromEntries(
-        Object.entries(input.orderDetails).map(([k, v]) => [k.slice(0, 40), String(v ?? '').slice(0, 300)])
-      )
-    : undefined;
-
-  const uid = input.user.uid;
-  const userEmail = resolveFirebaseUserEmail(input.user, auth.currentUser?.email);
-  const orderId = makeDocId('ord');
-  const feedId = `feed_${orderId}`;
-  const orderRef = doc(db, 'orders', orderId);
-  const feedRef = doc(db, 'recentFeed', feedId);
-  const userRef = doc(db, 'users', uid);
-
-  console.log('submitTopupOrder auth check:', {
-    currentUserUid: auth.currentUser?.uid ?? null,
-    inputUserUid: uid,
-    orderPath: `orders/${orderId}`,
-  });
-
-  if (input.paymentMethod === 'wallet') {
-    const userPreSnap = await getDoc(userRef);
-    if (!userPreSnap.exists()) {
-      throw new Error('User wallet profile not found. Please refresh and try again.');
-    }
-    if (safeName === 'Customer') {
-      safeName = resolveRealCustomerName(
-        input.customerName,
-        input.user.displayName,
-        String(userPreSnap.data()?.displayName ?? '')
-      );
-    }
-    const currentBalance = Number(userPreSnap.data()?.walletBalance ?? 0);
-    console.log('Wallet payment starting. Current balance:', currentBalance);
-    if (currentBalance < totalBdt) {
-      throw new Error('Insufficient wallet balance');
-    }
-  } else if (safeName === 'Customer') {
-    try {
-      const userPreSnap = await getDoc(userRef);
-      if (userPreSnap.exists()) {
-        safeName = resolveRealCustomerName(
-          input.customerName,
-          input.user.displayName,
-          String(userPreSnap.data()?.displayName ?? '')
-        );
-      }
-    } catch {
-      // Non-fatal: keep resolved name
-    }
-  }
-
-  try {
-    const newBalance = await runTransaction(db, async (tx) => {
-      let updatedWallet: number | undefined;
-
-      // (a) read users/{uid}
-      if (input.paymentMethod === 'wallet') {
-        const userSnap = await tx.get(userRef);
-        if (!userSnap.exists()) {
-          throw new Error('User wallet profile not found. Please refresh and try again.');
-        }
-        const oldBalance = Number(userSnap.data()?.walletBalance ?? 0);
-
-        // (b) verify balance
-        if (oldBalance < totalBdt) {
-          throw new Error('Insufficient wallet balance');
-        }
-        updatedWallet = oldBalance - totalBdt;
-      }
-
-      const resolvedPlayerUid = (
-        input.playerUid.trim() ||
-        (cleanOrderDetails ? 'Custom Account' : '')
-      ).slice(0, 100);
-
-      const orderPayload: Record<string, unknown> = {
-        orderNumber,
-        userId: uid,
-        userEmail,
-        customerName: safeName,
-        productId: input.product.id.slice(0, 64),
-        productTitle: input.product.title.slice(0, 100),
-        packageId: input.pkg.id.slice(0, 64),
-        packageLabel: packageLabel.slice(0, 100),
-        amountBdt: totalBdt,
-        playerUid: resolvedPlayerUid,
-        zoneId: input.zoneId.trim().slice(0, 40),
-        paymentMethod: String(input.paymentMethod).trim().slice(0, 64),
-        senderNumber:
-          input.paymentMethod === 'wallet' ? '' : input.senderNumber.trim().slice(0, 32),
-        trxId: input.paymentMethod === 'wallet' ? '' : input.trxId.trim().slice(0, 40),
-        status,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (cleanOrderDetails) {
-        orderPayload.orderDetails = cleanOrderDetails;
-      }
-
-      // (c) write the order to orders/{orderId}
-      tx.set(orderRef, orderPayload);
-
-      // (d) update users/{uid}.walletBalance to oldBalance - totalBdt
-      if (input.paymentMethod === 'wallet' && typeof updatedWallet === 'number') {
-        tx.update(userRef, {
-          walletBalance: updatedWallet,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      // (e) write the recentFeed entry
-      tx.set(feedRef, {
-        orderId,
-        orderNumber,
-        userId: uid,
-        customerAlias: maskCustomerName(safeName).slice(0, 40),
-        productTitle: input.product.title.slice(0, 100),
-        packageLabel: packageLabel.slice(0, 100),
-        amountBdt: totalBdt,
-        status,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      return updatedWallet;
-    });
-
-    if (input.paymentMethod === 'wallet' && typeof newBalance === 'number') {
-      console.log('Wallet deducted. New balance:', newBalance);
-    }
-
-    const order: OrderRecord = {
-      id: orderId,
-      orderNumber,
-      userId: uid,
-      userEmail,
-      customerName: safeName,
-      productId: input.product.id,
-      productTitle: input.product.title,
-      packageId: input.pkg.id,
-      packageLabel,
-      amountBdt: totalBdt,
-      playerUid: input.playerUid.trim(),
-      zoneId: input.zoneId.trim(),
-      orderDetails: cleanOrderDetails,
-      paymentMethod: input.paymentMethod,
-      senderNumber: input.senderNumber.trim(),
-      trxId: input.trxId.trim(),
-      status,
-      createdAtMs: Date.now(),
-    };
-
-    const feedItem: FeedItem = {
-      id: feedId,
-      orderId,
-      orderNumber,
-      customerAlias: maskCustomerName(safeName),
-      productTitle: input.product.title,
-      packageLabel,
-      amountBdt: totalBdt,
-      status,
-      createdAtMs: Date.now(),
-    };
-
-    return { order, newWalletBalance: newBalance, feedItem };
-  } catch (error) {
-    if (input.paymentMethod === 'wallet') {
-      console.error('Wallet deduction failed:', error);
-    }
-    if (error instanceof Error && error.message.includes('Insufficient wallet balance')) {
-      throw error;
-    }
-    console.error('[submitTopupOrder] Transaction error details:', error);
-    handleFirestoreError(error, OperationType.WRITE, `orders/${orderId}`);
-  }
 }
 
 export interface SubmitDepositInput {
@@ -801,21 +563,6 @@ export async function submitWalletDeposit(
   const depositRef = doc(db, 'deposits', depositId);
   const counterRef = doc(db, 'counters', 'deposits');
 
-  console.log('[WalletDeposit] Starting deposit transaction:', {
-    depositId,
-    depositPath: `deposits/${depositId}`,
-    counterPath: 'counters/deposits',
-    userId: uid,
-    authCurrentUserUid: auth.currentUser?.uid ?? null,
-    email: userEmail,
-    emailVerified: input.user.emailVerified,
-    method: cleanMethod,
-    amountBdt: cleanAmountBdt,
-    senderNumber: cleanSender,
-    trxId: cleanTrx,
-    status: 'Pending',
-  });
-
   try {
     const depositNumber = await runTransaction(db, async (tx) => {
       const counterSnap = await tx.get(counterRef);
@@ -828,12 +575,6 @@ export async function submitWalletDeposit(
           ? Math.floor(prevNumber) + 1
           : 10001;
       const generatedDepositNumber = `DP-${nextNumber}`;
-
-      console.log('[WalletDeposit] Generated unique depositNumber in transaction:', {
-        depositNumber: generatedDepositNumber,
-        counterExists,
-        nextNumber,
-      });
 
       if (counterExists) {
         tx.update(counterRef, {
@@ -863,15 +604,6 @@ export async function submitWalletDeposit(
       return generatedDepositNumber;
     });
 
-    console.log('[WalletDeposit] Deposit transaction committed successfully:', {
-      depositId,
-      depositNumber,
-      userId: uid,
-      method: cleanMethod,
-      amountBdt: cleanAmountBdt,
-      status: 'Pending',
-    });
-
     const deposit: DepositRecord = {
       id: depositId,
       depositNumber,
@@ -888,13 +620,9 @@ export async function submitWalletDeposit(
 
     return { deposit };
   } catch (error) {
-    console.error('[WalletDeposit] Deposit transaction failed:', {
-      depositId,
-      userId: uid,
-      emailVerified: input.user.emailVerified,
-      method: cleanMethod,
-      error,
-    });
+    if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+      console.error('[WalletDeposit] Deposit transaction failed:', error);
+    }
     handleFirestoreError(error, OperationType.WRITE, `deposits/${depositId}`);
   }
 }
@@ -1138,11 +866,10 @@ function serializeCartItemsForFirestore(items: CartItem[]): Array<Record<string,
       clean.customerName = item.customerName.slice(0, 80);
     }
     if (item.orderDetails && Object.keys(item.orderDetails).length > 0) {
-      clean.orderDetails = Object.fromEntries(
-        Object.entries(item.orderDetails)
-          .slice(0, 20)
-          .map(([k, v]) => [k.slice(0, 40), String(v ?? '').slice(0, 300)])
-      );
+      const redactedDetails = redactOrderDetails(item.orderDetails, REDACTED_CART_PLACEHOLDER);
+      if (redactedDetails) {
+        clean.orderDetails = redactedDetails;
+      }
     }
     return clean;
   });
@@ -1227,12 +954,17 @@ export async function submitCartCheckout(
     throw new Error('Your cart is empty.');
   }
 
-  const status: OrderRecord['status'] = 'Pending';
-  console.log('Order created with status:', status);
+  for (const item of input.items) {
+    if (item.orderDetails && typeof item.orderDetails === 'object') {
+      for (const [key, val] of Object.entries(item.orderDetails)) {
+        if (String(val ?? '').trim() === REDACTED_CART_PLACEHOLDER) {
+          throw new Error(`Please re-enter "${key}" before placing your order.`);
+        }
+      }
+    }
+  }
 
-  const uid = input.user.uid;
-  const userEmail = resolveFirebaseUserEmail(input.user, auth.currentUser?.email);
-  let safeName = resolveRealCustomerName(
+  const safeName = resolveRealCustomerName(
     input.customerName,
     input.user.displayName
   );
@@ -1241,329 +973,57 @@ export async function submitCartCheckout(
   const safeBillingAddress = (input.billingAddress ?? '').trim().slice(0, 300);
   const cleanCoupon = normalizeCouponCode(input.couponCode || '');
 
-  const rawSubtotalBdt = input.items.reduce(
-    (sum, item) =>
-      sum + Math.max(1, Math.round(item.unitPriceBdt)) * clampQuantity(item.quantity),
-    0
-  );
-
-  // Fetch current user's past coupon redemptions before starting transaction (queries cannot run inside client tx)
-  const priorUsages = cleanCoupon ? await fetchUserCouponUsages(uid) : [];
-
-  const userRef = doc(db, 'users', uid);
-  const cartRef = doc(db, 'carts', uid);
-  const couponRef = cleanCoupon ? doc(db, 'coupons', cleanCoupon) : null;
-  const baseSeed = Date.now() + Math.floor(Math.random() * 1000);
-
-  const preparedMeta = input.items.map((item, index) => {
-    const orderId = makeDocId(`ord_${index}`);
-    const feedId = `feed_${orderId}`;
-    const orderNumber = generateOrderNumber(baseSeed + index * 37);
-    const qty = clampQuantity(item.quantity);
-    const packageLabel =
-      qty > 1 ? `${qty}X ${item.packageLabel}` : item.packageLabel;
-
-    return {
-      item,
-      orderId,
-      feedId,
-      orderNumber,
-      packageLabel: packageLabel.slice(0, 100),
-      orderRef: doc(db, 'orders', orderId),
-      feedRef: doc(db, 'recentFeed', feedId),
-    };
+  const idToken = await input.user.getIdToken();
+  const res = await fetch('/api/orders/create', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      items: input.items.map((item) => ({
+        productId: item.productId,
+        packageId: item.packageId,
+        quantity: clampQuantity(item.quantity),
+        playerUid: item.playerUid,
+        zoneId: item.zoneId,
+        ...(item.orderDetails ? { orderDetails: item.orderDetails } : {}),
+      })),
+      couponCode: cleanCoupon,
+      customerName: safeName,
+      billing: {
+        name: safeName,
+        email: safeBillingEmail,
+        phone: safeBillingPhone,
+        address: safeBillingAddress,
+      },
+      paymentMethod: input.paymentMethod,
+      senderNumber: input.paymentMethod === 'wallet' ? '' : input.senderNumber.trim(),
+      trxId: input.paymentMethod === 'wallet' ? '' : input.trxId.trim(),
+    }),
   });
 
-  const usageId = cleanCoupon ? makeDocId('cpnuse') : '';
-  const usageRef = cleanCoupon ? doc(db, 'couponUsages', usageId) : null;
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    orders?: OrderRecord[];
+    feedItems?: FeedItem[];
+    newWalletBalance?: number;
+    totalPaidBdt?: number;
+  };
 
-  console.log('[submitCartCheckout] Starting order transaction:', {
-    userId: uid,
-    authCurrentUserUid: auth.currentUser?.uid ?? null,
-    emailVerified: input.user.emailVerified,
-    paymentMethod: input.paymentMethod,
-    itemCount: input.items.length,
-    subtotalBdt: rawSubtotalBdt,
-    couponCode: cleanCoupon || null,
-  });
-
-  if (input.paymentMethod === 'wallet') {
-    const userPreSnap = await getDoc(userRef);
-    if (!userPreSnap.exists()) {
-      throw new Error('User wallet profile not found. Please refresh and try again.');
-    }
-    if (safeName === 'Customer') {
-      safeName = resolveRealCustomerName(
-        input.customerName,
-        input.user.displayName,
-        String(userPreSnap.data()?.displayName ?? '')
-      );
-    }
-    const currentBalance = Number(userPreSnap.data()?.walletBalance ?? 0);
-    console.log('Wallet payment starting. Current balance:', currentBalance);
-  } else if (safeName === 'Customer') {
-    try {
-      const userPreSnap = await getDoc(userRef);
-      if (userPreSnap.exists()) {
-        safeName = resolveRealCustomerName(
-          input.customerName,
-          input.user.displayName,
-          String(userPreSnap.data()?.displayName ?? '')
-        );
-      }
-    } catch {
-      // Non-fatal: keep resolved name
-    }
+  if (!res.ok || !body.ok || !Array.isArray(body.orders) || !Array.isArray(body.feedItems)) {
+    throw new Error(
+      body.error || 'Unable to complete checkout right now. Please try again.'
+    );
   }
 
-  try {
-    const txOutcome = await runTransaction(db, async (tx) => {
-      // ALL reads MUST precede ALL writes inside a Firestore transaction
-      const couponSnap = couponRef ? await tx.get(couponRef) : null;
-      const userSnap = input.paymentMethod === 'wallet' ? await tx.get(userRef) : null;
-
-      let effectiveDiscountBdt = 0;
-      let validatedCouponCode = '';
-      let nextCouponUsedCount = 0;
-
-      if (cleanCoupon && couponRef) {
-        if (!couponSnap || !couponSnap.exists()) {
-          throw new Error('Invalid coupon');
-        }
-        const couponRecord = mapCouponSnapshotDoc(
-          couponSnap.id,
-          couponSnap.data() as Record<string, unknown>
-        );
-        const priorCount = countUserCouponUses(priorUsages, couponRecord.code, uid);
-        const couponCheck = validateDynamicCoupon({
-          code: cleanCoupon,
-          coupons: [couponRecord],
-          subtotalBdt: rawSubtotalBdt,
-          userUsagesCount: priorCount,
-        });
-        if (!couponCheck.valid || !couponCheck.coupon) {
-          throw new Error(couponCheck.error || 'Coupon is no longer valid.');
-        }
-        validatedCouponCode = couponCheck.coupon.code;
-        effectiveDiscountBdt = couponCheck.discountBdt;
-        nextCouponUsedCount = couponRecord.usedCount + 1;
-      }
-
-      const allocatedLines = allocateDiscountAcrossItems(
-        input.items,
-        effectiveDiscountBdt
-      );
-      const totalPayableBdt = allocatedLines.reduce(
-        (sum, line) => sum + line.finalAmountBdt,
-        0
-      );
-      const totalRecordedDiscountBdt = allocatedLines.reduce(
-        (sum, line) => sum + line.discountBdt,
-        0
-      );
-
-      let updatedWallet: number | undefined;
-      if (input.paymentMethod === 'wallet') {
-        if (!userSnap || !userSnap.exists()) {
-          throw new Error('User wallet profile not found. Please refresh and try again.');
-        }
-        const currentBal = Number(userSnap.data()?.walletBalance ?? 0);
-        const deduction = computeWalletDeduction(currentBal, totalPayableBdt);
-        if (!deduction.ok) {
-          throw new Error(deduction.error);
-        }
-        updatedWallet = deduction.nextBalance;
-        console.log('[WalletDeduction] Deducting wallet balance in transaction:', {
-          userId: uid,
-          emailVerified: input.user?.emailVerified ?? null,
-          previousBalance: currentBal,
-          deductAmountBdt: totalPayableBdt,
-          nextBalance: updatedWallet,
-          orderCount: preparedMeta.length,
-        });
-        tx.update(userRef, {
-          walletBalance: updatedWallet,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      if (validatedCouponCode && couponRef && usageRef) {
-        tx.update(couponRef, {
-          usedCount: nextCouponUsedCount,
-          updatedAt: serverTimestamp(),
-        });
-        tx.set(usageRef, {
-          couponId: couponRef.id,
-          couponCode: validatedCouponCode,
-          userId: uid,
-          orderId: preparedMeta[0].orderId,
-          orderNumber: preparedMeta[0].orderNumber,
-          discountBdt: totalRecordedDiscountBdt,
-          createdAt: serverTimestamp(),
-        });
-      }
-
-      for (let idx = 0; idx < preparedMeta.length; idx += 1) {
-        const meta = preparedMeta[idx];
-        const line = allocatedLines[idx];
-        const cleanOrderDetails =
-          line.item.orderDetails && typeof line.item.orderDetails === 'object'
-            ? Object.fromEntries(
-                Object.entries(line.item.orderDetails).map(([k, v]) => [
-                  k.slice(0, 40),
-                  String(v ?? '').slice(0, 300),
-                ])
-              )
-            : undefined;
-
-        const orderPayload: Record<string, unknown> = {
-          orderNumber: meta.orderNumber,
-          userId: uid,
-          userEmail,
-          customerName: safeName,
-          productId: line.item.productId.slice(0, 64),
-          productTitle: line.item.productTitle.slice(0, 100),
-          packageId: line.item.packageId.slice(0, 64),
-          packageLabel: meta.packageLabel,
-          amountBdt: line.finalAmountBdt,
-          playerUid: (line.item.playerUid || 'Custom Account').trim().slice(0, 100),
-          zoneId: (line.item.zoneId || '').trim().slice(0, 40),
-          paymentMethod: String(input.paymentMethod).trim().slice(0, 64),
-          senderNumber:
-            input.paymentMethod === 'wallet' ? '' : input.senderNumber.trim().slice(0, 32),
-          trxId: input.paymentMethod === 'wallet' ? '' : input.trxId.trim().slice(0, 40),
-          status,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-
-        if (cleanOrderDetails && Object.keys(cleanOrderDetails).length > 0) {
-          orderPayload.orderDetails = cleanOrderDetails;
-        }
-        if (validatedCouponCode && line.discountBdt > 0) {
-          orderPayload.couponCode = validatedCouponCode;
-          orderPayload.discountBdt = line.discountBdt;
-        }
-        if (safeBillingEmail) {
-          orderPayload.billingEmail = safeBillingEmail;
-        }
-        if (safeBillingPhone) {
-          orderPayload.billingPhone = safeBillingPhone;
-        }
-        if (safeBillingAddress) {
-          orderPayload.billingAddress = safeBillingAddress;
-        }
-
-        tx.set(meta.orderRef, orderPayload);
-
-        tx.set(meta.feedRef, {
-          orderId: meta.orderId,
-          orderNumber: meta.orderNumber,
-          userId: uid,
-          customerAlias: maskCustomerName(safeName).slice(0, 40),
-          productTitle: line.item.productTitle.slice(0, 100),
-          packageLabel: meta.packageLabel,
-          amountBdt: line.finalAmountBdt,
-          status,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      tx.set(cartRef, {
-        userId: uid,
-        items: [],
-        couponCode: '',
-        updatedAt: serverTimestamp(),
-      });
-
-      return {
-        updatedWallet,
-        allocatedLines,
-        totalPayableBdt,
-        validatedCouponCode,
-      };
-    });
-
-    if (input.paymentMethod === 'wallet' && typeof txOutcome.updatedWallet === 'number') {
-      console.log('Wallet deducted. New balance:', txOutcome.updatedWallet);
-      console.log('[WalletDeduction] Transaction committed successfully:', {
-        userId: uid,
-        newWalletBalance: txOutcome.updatedWallet,
-        totalPaidBdt: txOutcome.totalPayableBdt,
-        orderIds: preparedMeta.map((m) => m.orderId),
-      });
-    }
-
-    const nowMs = Date.now();
-    const orders: OrderRecord[] = preparedMeta.map((meta, idx) => {
-      const line = txOutcome.allocatedLines[idx];
-      return {
-        id: meta.orderId,
-        orderNumber: meta.orderNumber,
-        userId: uid,
-        userEmail,
-        customerName: safeName,
-        productId: line.item.productId,
-        productTitle: line.item.productTitle,
-        packageId: line.item.packageId,
-        packageLabel: meta.packageLabel,
-        amountBdt: line.finalAmountBdt,
-        playerUid: line.item.playerUid,
-        zoneId: line.item.zoneId,
-        orderDetails: line.item.orderDetails,
-        couponCode:
-          txOutcome.validatedCouponCode && line.discountBdt > 0
-            ? txOutcome.validatedCouponCode
-            : undefined,
-        discountBdt: line.discountBdt > 0 ? line.discountBdt : undefined,
-        billingEmail: safeBillingEmail || undefined,
-        billingPhone: safeBillingPhone || undefined,
-        billingAddress: safeBillingAddress || undefined,
-        paymentMethod: input.paymentMethod,
-        senderNumber: input.senderNumber.trim(),
-        trxId: input.trxId.trim(),
-        status,
-        createdAtMs: nowMs,
-      };
-    });
-
-    const feedItems: FeedItem[] = preparedMeta.map((meta, idx) => {
-      const line = txOutcome.allocatedLines[idx];
-      return {
-        id: meta.feedId,
-        orderId: meta.orderId,
-        orderNumber: meta.orderNumber,
-        customerAlias: maskCustomerName(safeName),
-        productTitle: line.item.productTitle,
-        packageLabel: meta.packageLabel,
-        amountBdt: line.finalAmountBdt,
-        status,
-        createdAtMs: nowMs,
-      };
-    });
-
-    return {
-      orders,
-      feedItems,
-      newWalletBalance: txOutcome.updatedWallet,
-      totalPaidBdt: txOutcome.totalPayableBdt,
-    };
-  } catch (error) {
-    if (input.paymentMethod === 'wallet') {
-      console.error('Wallet deduction failed:', error);
-    }
-    if (
-      error instanceof Error &&
-      (error.message.includes('Insufficient wallet balance') ||
-        error.message.includes('Invalid coupon') ||
-        error.message.includes('Coupon') ||
-        error.message.includes('coupon') ||
-        error.message.includes('Minimum order'))
-    ) {
-      throw error;
-    }
-    console.error('[submitCartCheckout] Transaction error details:', error);
-    handleFirestoreError(error, OperationType.WRITE, 'orders');
-  }
+  return {
+    orders: body.orders,
+    feedItems: body.feedItems,
+    ...(typeof body.newWalletBalance === 'number'
+      ? { newWalletBalance: body.newWalletBalance }
+      : {}),
+    totalPaidBdt: Number(body.totalPaidBdt ?? 0),
+  };
 }

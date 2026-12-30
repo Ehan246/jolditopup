@@ -9,6 +9,12 @@ import {
   onRequestPost as emonpayVerifyPost,
 } from './functions/api/emonpay/verify.js';
 import { onRequestPost as emonpayWebhookPost } from './functions/api/emonpay/webhook.js';
+import { onRequestPost as ordersCreatePost } from './functions/api/orders/create.js';
+import { onRequestPost as ordersEncryptFieldsPost } from './functions/api/orders/encrypt-fields.js';
+import { onRequestPost as ordersRevealFieldPost } from './functions/api/orders/reveal-field.js';
+import { onRequestPost as adminBackupPost } from './functions/api/admin/backup.js';
+import { onRequestPost as adminPurgeTransactionalPost } from './functions/api/admin/purge-transactional.js';
+import { onRequestPost as adminFullResetPost } from './functions/api/admin/full-reset.js';
 
 type PagesContext = {
   request: Request;
@@ -98,6 +104,12 @@ async function startServer() {
   app.post('/api/emonpay/verify', rawBodyParser, adaptPagesHandler(emonpayVerifyPost));
   app.get('/api/emonpay/verify', adaptPagesHandler(emonpayVerifyGet));
   app.post('/api/emonpay/webhook', rawBodyParser, adaptPagesHandler(emonpayWebhookPost));
+  app.post('/api/orders/create', rawBodyParser, adaptPagesHandler(ordersCreatePost));
+  app.post('/api/orders/encrypt-fields', rawBodyParser, adaptPagesHandler(ordersEncryptFieldsPost));
+  app.post('/api/orders/reveal-field', rawBodyParser, adaptPagesHandler(ordersRevealFieldPost));
+  app.post('/api/admin/backup', rawBodyParser, adaptPagesHandler(adminBackupPost));
+  app.post('/api/admin/purge-transactional', rawBodyParser, adaptPagesHandler(adminPurgeTransactionalPost));
+  app.post('/api/admin/full-reset', rawBodyParser, adaptPagesHandler(adminFullResetPost));
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });

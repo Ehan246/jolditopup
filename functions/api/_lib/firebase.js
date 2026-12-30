@@ -397,17 +397,50 @@ export function createFirebaseClients(env) {
     return (body.documents || []).map((d) => fromFirestoreDocument(d)).filter(Boolean);
   }
 
-  async function fsRunQuery(structuredQuery) {
+  async function fsListAllCollection(collection, pageSize = 300) {
     const headers = await authHeaders();
+    const allDocs = [];
+    let pageToken = '';
+
+    do {
+      const url = new URL(`${firestoreBaseUrl}/${encodeURIComponent(collection)}`);
+      url.searchParams.set('pageSize', String(pageSize));
+      if (pageToken) {
+        url.searchParams.set('pageToken', pageToken);
+      }
+      const res = await fetch(url.toString(), { headers });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error?.message || `Firestore list failed (${res.status})`);
+      }
+      const pageDocs = (body.documents || [])
+        .map((d) => fromFirestoreDocument(d))
+        .filter(Boolean);
+      allDocs.push(...pageDocs);
+      pageToken = typeof body.nextPageToken === 'string' ? body.nextPageToken : '';
+    } while (pageToken);
+
+    return allDocs;
+  }
+
+  async function fsRunQuery(structuredQuery, transactionId) {
+    const headers = await authHeaders();
+    const payload = { structuredQuery };
+    if (transactionId) {
+      payload.transaction = transactionId;
+    }
     const res = await fetch(`${firestoreBaseUrl}:runQuery`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ structuredQuery }),
+      body: JSON.stringify(payload),
     });
     const body = await res.json().catch(() => ([]));
     if (!res.ok) {
       const msg = Array.isArray(body) ? body[0]?.error?.message : body?.error?.message;
-      throw new Error(msg || `Firestore query failed (${res.status})`);
+      const err = new Error(msg || `Firestore query failed (${res.status})`);
+      err.status = res.status;
+      err.code = (Array.isArray(body) ? body[0]?.error?.status : body?.error?.status) || '';
+      throw err;
     }
     return (Array.isArray(body) ? body : [])
       .filter((row) => row && row.document)
@@ -510,28 +543,74 @@ export function createFirebaseClients(env) {
     return write;
   }
 
-  async function rtdbGet(path) {
-    const token = await getGoogleAccessToken(config.serviceAccount);
-    const cleanPath = String(path || '').replace(/^\/+/, '');
-    const primaryUrl = `${config.rtdbUrl}/${cleanPath}.json?access_token=${encodeURIComponent(token)}`;
-    let res = await fetch(primaryUrl);
-    if (res.status === 404 && !env?.FIREBASE_DATABASE_URL) {
-      const legacyUrl = `https://${config.projectId}.firebaseio.com/${cleanPath}.json?access_token=${encodeURIComponent(token)}`;
-      res = await fetch(legacyUrl);
+  function makeDeleteWrite(collection, docId, currentDocumentPrecondition) {
+    const write = {
+      delete: docName(collection, docId),
+    };
+    if (currentDocumentPrecondition) {
+      write.currentDocument = currentDocumentPrecondition;
     }
+    return write;
+  }
+
+  async function rtdbRequest(method, path, bodyData) {
+    const token = await getGoogleAccessToken(config.serviceAccount);
+    const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+    const suffix = cleanPath ? `/${cleanPath}.json` : '/.json';
+    const buildUrl = (base) => `${base}${suffix}?access_token=${encodeURIComponent(token)}`;
+    const fetchOpts = {
+      method,
+      headers: bodyData !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: bodyData !== undefined ? JSON.stringify(bodyData) : undefined,
+    };
+
+    let res = await fetch(buildUrl(config.rtdbUrl), fetchOpts);
+    if (res.status === 404 && !env?.FIREBASE_DATABASE_URL) {
+      const legacyBase = `https://${config.projectId}.firebaseio.com`;
+      res = await fetch(buildUrl(legacyBase), fetchOpts);
+    }
+    return res;
+  }
+
+  async function rtdbGet(path) {
+    const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+    const res = await rtdbRequest('GET', cleanPath);
     if (res.status === 404) return null;
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      throw new Error(`RTDB read on "${cleanPath}" failed (${res.status}): ${txt}`);
+      throw new Error(`RTDB read on "${cleanPath || '/'}" failed (${res.status}): ${txt}`);
     }
     return res.json();
+  }
+
+  async function rtdbPut(path, value) {
+    const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+    const res = await rtdbRequest('PUT', cleanPath, value);
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw new Error(`RTDB write on "${cleanPath || '/'}" failed (${res.status}): ${txt}`);
+    }
+    return res.json().catch(() => value);
+  }
+
+  async function rtdbDelete(path) {
+    const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+    const res = await rtdbRequest('DELETE', cleanPath);
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      throw new Error(`RTDB delete on "${cleanPath || '/'}" failed (${res.status}): ${txt}`);
+    }
+    return null;
   }
 
   async function isUserAdmin(uid, email = '', emailVerified = false) {
     if (uid === 'gKDDnc0ecYd9FuDB6dutqpOeoTm1') return true;
     if (emailVerified && email.toLowerCase() === 'gamerehan65@gmail.com') return true;
     const adminDoc = await fsGetDoc('admins', uid);
-    return adminDoc.exists;
+    if (adminDoc.exists) return true;
+    const rtdbFlag = await rtdbGet(`admins/${uid}`).catch(() => null);
+    return rtdbFlag === true;
   }
 
   return {
@@ -539,13 +618,17 @@ export function createFirebaseClients(env) {
     docName,
     fsGetDoc,
     fsListCollection,
+    fsListAllCollection,
     fsRunQuery,
     fsBeginTransaction,
     fsCommit,
     fsRollback,
     makeSetWrite,
     makePatchWrite,
+    makeDeleteWrite,
     rtdbGet,
+    rtdbPut,
+    rtdbDelete,
     isUserAdmin,
   };
 }

@@ -1,9 +1,14 @@
 import {
   EMONPAY_BASE_URL,
+  WALLET_BALANCE_CAP_BDT,
   extractVerifyFields,
   sanitizeText,
   summarizeVerifyPayload,
 } from './emonpayLogic.js';
+import {
+  buildReleaseReservedCouponWrites,
+  verifyAndConfirmCouponInTransaction,
+} from './couponReservation.js';
 
 function toSafeWebhookKey(transactionId) {
   const clean = String(transactionId || '')
@@ -318,11 +323,80 @@ export async function finalizeEmonPayTransaction({
         : { exists: false };
 
       const couponCode = sanitizeText(txnDataSnapshot.couponCode || '', 32).toUpperCase();
-      const couponSnap = couponCode ? await fb.fsGetDoc('coupons', couponCode, txId) : { exists: false };
-      const usageDocId = couponCode ? `cu_${txnDocId}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128) : '';
-      const couponUsageSnap = usageDocId
-        ? await fb.fsGetDoc('couponUsages', usageDocId, txId)
-        : { exists: false };
+      const couponCheck = await verifyAndConfirmCouponInTransaction({
+        fb,
+        txId,
+        couponCode,
+        userId: txnDataSnapshot.userId || '',
+        txnDocId,
+        txnData: txnDataSnapshot,
+      });
+
+      if (!couponCheck.ok) {
+        const failReason = sanitizeText(
+          `${couponCheck.reason} Payment flagged for manual admin review.`,
+          240
+        );
+        console.warn('[emonpay/order] Coupon validation failed at finalization:', {
+          orderId: txnDocId,
+          couponCode,
+          userId: txnDataSnapshot.userId || '',
+          flagReason: couponCheck.flagReason,
+          reason: couponCheck.reason,
+          source,
+        });
+
+        const failWrites = [
+          fb.makePatchWrite(
+            'paymentTransactions',
+            txnDocId,
+            {
+              txnId: effectiveTxnId,
+              paidAmount: verifyResult.paidAmount,
+              status: 'Failed',
+              processed: false,
+              flagged: true,
+              flagReason: couponCheck.flagReason || 'COUPON_VALIDATION_FAILED',
+              failureReason: failReason,
+              source,
+            },
+            ['updatedAt']
+          ),
+        ];
+
+        for (let i = 0; i < orderIds.length; i += 1) {
+          const oid = orderIds[i];
+          if (orderSnaps[i].exists) {
+            failWrites.push(
+              fb.makePatchWrite(
+                'orders',
+                oid,
+                {
+                  status: 'Failed',
+                  paymentTxnId: effectiveTxnId,
+                },
+                ['updatedAt']
+              )
+            );
+          }
+          if (feedSnaps[i].exists) {
+            failWrites.push(
+              fb.makePatchWrite(
+                'recentFeed',
+                `feed_${oid}`,
+                { status: 'Failed' },
+                ['updatedAt']
+              )
+            );
+          }
+        }
+
+        await fb.fsCommit(failWrites, txId);
+        const couponErr = new Error(failReason);
+        couponErr.statusCode = 409;
+        couponErr.txCommitted = true;
+        throw couponErr;
+      }
 
       const nowIso = new Date().toISOString();
       const writes = [];
@@ -385,32 +459,9 @@ export async function finalizeEmonPayTransaction({
         }
       }
 
-      // 3. Record coupon redemption upon confirmed payment
-      if (couponCode && couponSnap.exists && !couponUsageSnap.exists) {
-        const currentUsed = Number(couponSnap.data?.usedCount ?? 0);
-        writes.push(
-          fb.makePatchWrite(
-            'coupons',
-            couponCode,
-            { usedCount: currentUsed + 1 },
-            ['updatedAt']
-          )
-        );
-        writes.push(
-          fb.makeSetWrite(
-            'couponUsages',
-            usageDocId,
-            {
-              couponId: couponCode,
-              couponCode,
-              userId: txnDataSnapshot.userId || '',
-              orderId: orderIds[0],
-              orderNumber: txnDataSnapshot.orderNumber || orderIds[0],
-              discountBdt: Number(txnDataSnapshot.discountBdt ?? 0),
-            },
-            ['createdAt']
-          )
-        );
+      // 3. Confirm coupon reservation (does NOT double-count usedCount)
+      if (couponCheck.writes.length > 0) {
+        writes.push(...couponCheck.writes);
       }
 
       // 4. Clear user's synced cart once paid
@@ -445,8 +496,11 @@ export async function finalizeEmonPayTransaction({
       await fb.fsCommit(writes, txId);
       break;
     } catch (err) {
-      await fb.fsRollback(txId);
+      if (!err?.txCommitted) {
+        await fb.fsRollback(txId);
+      }
       if (
+        !err?.txCommitted &&
         (err.code === 'ABORTED' || err.code === 'ALREADY_EXISTS' || err.status === 409) &&
         attempt < 2
       ) {
@@ -500,6 +554,7 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const txId = await fb.fsBeginTransaction();
+    let txCommitted = false;
     try {
       const [ledger, txn] = await Promise.all([
         fb.fsGetDoc('paymentWebhooks', webhookKey, txId),
@@ -520,6 +575,7 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
       }
       if (ledger.exists || data.processed === true) {
         await fb.fsRollback(txId);
+        txCommitted = true;
         return { ...done, alreadyProcessed: true };
       }
       if (!(data.amount > 0) || Math.abs(verifyResult.paidAmount - data.amount) > 0.01) {
@@ -540,7 +596,44 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
 
       const user = await fb.fsGetDoc('users', data.userId, txId);
       if (!user.exists) throw fail('Wallet account was not found.', 404);
-      const balance = Math.round((Number(user.data?.walletBalance ?? 0) + data.amount) * 100) / 100;
+      const currentBalance = Number(user.data?.walletBalance ?? 0);
+      const balance = Math.round((currentBalance + data.amount) * 100) / 100;
+      if (!Number.isFinite(balance) || balance > WALLET_BALANCE_CAP_BDT) {
+        const capReason = sanitizeText(
+          `Deposit would exceed maximum wallet balance of ৳${WALLET_BALANCE_CAP_BDT.toLocaleString('en-US')}. Flagged for manual admin review.`,
+          240
+        );
+        console.warn('[emonpay/deposit] Rejected & flagged — wallet balance cap exceeded:', {
+          depositId: txnDocId,
+          userId: data.userId,
+          currentBalance,
+          depositAmount: data.amount,
+          cap: WALLET_BALANCE_CAP_BDT,
+          source,
+        });
+        await fb.fsCommit(
+          [
+            fb.makePatchWrite(
+              'paymentTransactions',
+              txnDocId,
+              {
+                txnId: effectiveTxnId,
+                paidAmount: verifyResult.paidAmount,
+                status: 'Failed',
+                processed: false,
+                flagged: true,
+                flagReason: 'WALLET_BALANCE_CAP_EXCEEDED',
+                failureReason: capReason,
+                source,
+              },
+              ['updatedAt']
+            ),
+          ],
+          txId
+        );
+        txCommitted = true;
+        throw fail(capReason, 409);
+      }
 
       await fb.fsCommit(
         [
@@ -589,10 +682,13 @@ async function finalizeDeposit({ fb, txnDocId, verifyResult, webhookKey, effecti
         ],
         txId
       );
+      txCommitted = true;
       return { ...done, alreadyProcessed: false };
     } catch (err) {
-      await fb.fsRollback(txId);
-      if (['ABORTED', 'ALREADY_EXISTS'].includes(err.code) && attempt < 2) continue;
+      if (!txCommitted) {
+        await fb.fsRollback(txId);
+      }
+      if (!txCommitted && ['ABORTED', 'ALREADY_EXISTS'].includes(err.code) && attempt < 2) continue;
       if (err.code === 'ABORTED' && !err.statusCode) err.statusCode = 503;
       throw err;
     }
@@ -607,55 +703,91 @@ export async function markEmonPayFailed({
   reason = 'Payment failed or cancelled.',
 }) {
   if (!txnDocId) return;
-  const txnSnap = await fb.fsGetDoc('paymentTransactions', txnDocId);
-  if (!txnSnap.exists) return;
 
-  const data = txnSnap.data || {};
-  if (data.processed === true || ['Paid', 'Processing', 'Completed'].includes(data.status)) {
-    return;
-  }
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const txId = await fb.fsBeginTransaction();
+    try {
+      const txnSnap = await fb.fsGetDoc('paymentTransactions', txnDocId, txId);
+      if (!txnSnap.exists) {
+        await fb.fsRollback(txId);
+        return;
+      }
 
-  const orderIds = Array.isArray(data.orderIds) && data.orderIds.length > 0 ? data.orderIds : [txnDocId];
-  const writes = [];
+      const data = txnSnap.data || {};
+      if (data.processed === true || ['Paid', 'Processing', 'Completed'].includes(data.status)) {
+        await fb.fsRollback(txId);
+        return;
+      }
 
-  for (const oid of orderIds) {
-    const ordSnap = await fb.fsGetDoc('orders', oid);
-    if (ordSnap.exists && ordSnap.data?.status === 'Pending') {
+      const orderIds =
+        Array.isArray(data.orderIds) && data.orderIds.length > 0 ? data.orderIds : [txnDocId];
+      const writes = [];
+
+      const [orderSnaps, feedSnaps, releaseWrites] = await Promise.all([
+        Promise.all(orderIds.map((oid) => fb.fsGetDoc('orders', oid, txId))),
+        Promise.all(orderIds.map((oid) => fb.fsGetDoc('recentFeed', `feed_${oid}`, txId))),
+        data.couponCode
+          ? buildReleaseReservedCouponWrites({
+              fb,
+              txId,
+              couponCode: data.couponCode,
+              userId: data.userId || '',
+              txnDocId,
+              couponUsageId: data.couponUsageId || '',
+            })
+          : Promise.resolve([]),
+      ]);
+
+      for (let i = 0; i < orderIds.length; i += 1) {
+        const oid = orderIds[i];
+        const ordSnap = orderSnaps[i];
+        if (ordSnap.exists && ordSnap.data?.status === 'Pending') {
+          writes.push(
+            fb.makePatchWrite(
+              'orders',
+              oid,
+              {
+                status: 'Failed',
+                ...(transactionId ? { paymentTxnId: sanitizeText(transactionId, 120) } : {}),
+              },
+              ['updatedAt']
+            )
+          );
+        }
+        const feedSnap = feedSnaps[i];
+        if (feedSnap.exists && feedSnap.data?.status === 'Pending') {
+          writes.push(
+            fb.makePatchWrite('recentFeed', `feed_${oid}`, { status: 'Failed' }, ['updatedAt'])
+          );
+        }
+      }
+
+      if (releaseWrites.length > 0) {
+        writes.push(...releaseWrites);
+      }
+
       writes.push(
         fb.makePatchWrite(
-          'orders',
-          oid,
+          'paymentTransactions',
+          txnDocId,
           {
             status: 'Failed',
-            ...(transactionId ? { paymentTxnId: sanitizeText(transactionId, 120) } : {}),
+            ...(transactionId ? { txnId: sanitizeText(transactionId, 120) } : {}),
+            failureReason: sanitizeText(reason, 240),
           },
           ['updatedAt']
         )
       );
-    }
-    const feedSnap = await fb.fsGetDoc('recentFeed', `feed_${oid}`);
-    if (feedSnap.exists && feedSnap.data?.status === 'Pending') {
-      writes.push(
-        fb.makePatchWrite('recentFeed', `feed_${oid}`, { status: 'Failed' }, ['updatedAt'])
-      );
-    }
-  }
 
-  writes.push(
-    fb.makePatchWrite(
-      'paymentTransactions',
-      txnDocId,
-      {
-        status: 'Failed',
-        ...(transactionId ? { txnId: sanitizeText(transactionId, 120) } : {}),
-        failureReason: sanitizeText(reason, 240),
-      },
-      ['updatedAt']
-    )
-  );
-
-  if (writes.length > 0) {
-    await fb.fsCommit(writes);
+      await fb.fsCommit(writes, txId);
+      return;
+    } catch (err) {
+      await fb.fsRollback(txId);
+      if ((err.code === 'ABORTED' || err.status === 409) && attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
   }
 }
 

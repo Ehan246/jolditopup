@@ -682,6 +682,115 @@ export function buildEmonPayCreatePayload({
 export const WALLET_DEPOSIT_DEFAULT_MIN_BDT = 100;
 export const WALLET_DEPOSIT_MAX_BDT = 50000;
 export const WALLET_BALANCE_CAP_BDT = 500000; // matches firestore.rules
+export const MAX_ORDER_AMOUNT_BDT = 200000; // matches firestore.rules
+
+/**
+ * Strictly validates that submitted cart quantities are integers between 1 and 10
+ * without silently clamping negative/zero/huge values.
+ */
+export function validateOrderQuantitiesStrict(items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { valid: false, error: 'Your cart is empty.' };
+  }
+  for (let i = 0; i < items.length; i += 1) {
+    const raw = items[i];
+    if (!raw || typeof raw !== 'object') {
+      return { valid: false, error: `Cart item #${i + 1} is invalid.` };
+    }
+    if (raw.quantity !== undefined && raw.quantity !== null) {
+      const qty = Number(raw.quantity);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 10) {
+        return {
+          valid: false,
+          error: `Invalid quantity for cart item #${i + 1}. Quantity must be between 1 and 10.`,
+        };
+      }
+    }
+  }
+  return { valid: true };
+}
+
+/**
+ * Rejects orders if the client explicitly supplied tampered item-level price fields
+ * that disagree with the authoritative catalog pricing.
+ * Normal clients omit these fields and are priced strictly from the catalog.
+ */
+export function validateSubmittedItemPrices(rawItems, pricedLines) {
+  for (let i = 0; i < pricedLines.length; i += 1) {
+    const raw = rawItems?.[i];
+    const line = pricedLines[i];
+    if (!raw || typeof raw !== 'object') continue;
+
+    for (const key of ['unitPriceBdt', 'priceBdt', 'price']) {
+      if (raw[key] !== undefined && raw[key] !== null) {
+        const submitted = Number(raw[key]);
+        if (!Number.isFinite(submitted) || submitted <= 0 || Math.abs(submitted - line.unitPriceBdt) > 0.01) {
+          return {
+            valid: false,
+            error: `Price mismatch for "${line.productTitle}". Please refresh your cart and try again.`,
+          };
+        }
+      }
+    }
+
+    for (const key of ['amountBdt', 'lineSubtotalBdt']) {
+      if (raw[key] !== undefined && raw[key] !== null) {
+        const submitted = Number(raw[key]);
+        if (!Number.isFinite(submitted) || submitted <= 0 || Math.abs(submitted - line.lineSubtotalBdt) > 0.01) {
+          return {
+            valid: false,
+            error: `Line total mismatch for "${line.productTitle}". Please refresh your cart and try again.`,
+          };
+        }
+      }
+    }
+  }
+  return { valid: true };
+}
+
+/**
+ * Rejects orders if the client explicitly supplied tampered top-level total or discount fields
+ * that disagree with the server-calculated authoritative values.
+ */
+export function validateSubmittedOrderTotals(body, { subtotalBdt, totalPayableBdt, totalDiscountBdt }) {
+  if (!body || typeof body !== 'object') return { valid: true };
+
+  if (body.subtotalBdt !== undefined && body.subtotalBdt !== null) {
+    const submitted = Number(body.subtotalBdt);
+    if (!Number.isFinite(submitted) || submitted <= 0 || Math.abs(submitted - subtotalBdt) > 0.01) {
+      return {
+        valid: false,
+        error: 'Submitted subtotal does not match catalog pricing. Please refresh and try again.',
+      };
+    }
+  }
+
+  for (const key of ['totalBdt', 'totalPayableBdt', 'amountBdt']) {
+    if (body[key] !== undefined && body[key] !== null) {
+      const submitted = Number(body[key]);
+      if (!Number.isFinite(submitted) || submitted <= 0 || Math.abs(submitted - totalPayableBdt) > 0.01) {
+        return {
+          valid: false,
+          error: 'Submitted order total does not match authoritative pricing. Please refresh and try again.',
+        };
+      }
+    }
+  }
+
+  for (const key of ['discountBdt', 'totalDiscountBdt']) {
+    if (body[key] !== undefined && body[key] !== null) {
+      const submitted = Number(body[key]);
+      if (!Number.isFinite(submitted) || submitted < 0 || Math.abs(submitted - totalDiscountBdt) > 0.01) {
+        return {
+          valid: false,
+          error: 'Submitted discount does not match the applied coupon. Please refresh and try again.',
+        };
+      }
+    }
+  }
+
+  return { valid: true };
+}
 
 export function validateDepositAmount(rawAmount, limits) {
   const whole = (v, fallback) =>

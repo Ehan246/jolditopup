@@ -185,6 +185,20 @@
           "type": "string",
           "format": "date-time"
         },
+        "orderDetailsEncrypted": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "orderDetailsPurgedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "orderDetailsPurgeNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
         "status": {
           "type": "string",
           "enum": ["Completed", "Processing", "Paid", "Pending", "Failed", "Cancelled"]
@@ -849,7 +863,19 @@
         "discountBdt": {
           "type": "number"
         },
+        "status": {
+          "type": "string",
+          "enum": ["reserved", "confirmed"]
+        },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -1023,6 +1049,28 @@
         }
       },
       "required": ["webhookKey", "orderId", "txnId", "amount", "status", "processedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable append-only audit log entry recording admin access to encrypted order credentials.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminEmail": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "action": {
+          "type": "string",
+          "enum": [
+            "REVEAL_ORDER_CREDENTIAL",
+            "COPY_ORDER_CREDENTIAL",
+            "COPY_ORDER_DETAILS"
+          ]
+        },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNumber": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "fieldLabel": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "orderId", "orderNumber", "fieldLabel", "createdAt"]
     }
   },
   "firestore": {
@@ -1089,6 +1137,10 @@
     "/paymentWebhooks/{webhookId}": {
       "schema": { "$ref": "#/entities/PaymentWebhookLog" },
       "description": "Strictly server-only idempotency ledger preventing duplicate webhook processing."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable append-only audit logs for admin credential reveal, copy, and purge actions."
     }
   }
 }

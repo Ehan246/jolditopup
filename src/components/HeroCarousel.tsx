@@ -11,6 +11,8 @@ interface HeroCarouselProps {
   general?: GeneralSettings;
   loading?: boolean;
   onSelectProduct: (productId: string) => void;
+  onNavigate?: (target: string) => void;
+  onScrollToGames?: () => void;
 }
 
 function isExternalHttpUrl(url?: string): boolean {
@@ -22,6 +24,8 @@ export function HeroCarousel({
   general,
   loading = false,
   onSelectProduct,
+  onNavigate,
+  onScrollToGames,
 }: HeroCarouselProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const swiperRef = useRef<SwiperInstance | null>(null);
@@ -29,6 +33,22 @@ export function HeroCarousel({
   if (loading) {
     return <SkeletonBanner />;
   }
+
+  const handleEmptyCtaClick = () => {
+    if (onScrollToGames) {
+      onScrollToGames();
+      return;
+    }
+    if (onNavigate) {
+      onNavigate('#games-catalog');
+      return;
+    }
+    if (typeof document !== 'undefined') {
+      document
+        .getElementById('games-catalog')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   if (slides.length === 0) {
     const emptyTitle =
@@ -52,7 +72,7 @@ export function HeroCarousel({
           <div className="mt-5">
             <button
               type="button"
-              onClick={() => onSelectProduct('ff-diamond-bd')}
+              onClick={handleEmptyCtaClick}
               className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[var(--primary-color)] hover:bg-[var(--primary-hover)] text-[var(--primary-on)] text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{emptyCta}</span>
@@ -64,14 +84,31 @@ export function HeroCarousel({
     );
   }
 
-  const handleInternalRedirect = (target: string) => {
+  const handleInternalRedirect = (rawTarget: string) => {
+    const target = rawTarget.trim();
     if (!target) return;
+    if (onNavigate) {
+      onNavigate(target);
+      return;
+    }
+    if (target === '#games-catalog' || target === '#catalog') {
+      if (onScrollToGames) {
+        onScrollToGames();
+      } else if (typeof document !== 'undefined') {
+        document
+          .getElementById('games-catalog')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
     if (target.startsWith('#')) {
-      window.location.hash = target.slice(1);
+      window.history.pushState(null, '', `/${target}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
       return;
     }
     if (target.startsWith('/')) {
       window.history.pushState(null, '', target);
+      window.dispatchEvent(new PopStateEvent('popstate'));
       return;
     }
     onSelectProduct(target);
@@ -92,13 +129,13 @@ export function HeroCarousel({
     const resolvedLink =
       slide.redirectLink?.trim() ||
       slide.targetProductId?.trim() ||
-      (index === 0 && hasOverlayText ? 'ff-diamond-bd' : '');
+      '';
     const isExternal = isExternalHttpUrl(resolvedLink);
 
     const hasSlideImage = Boolean(slide.imageUrl && slide.imageUrl.trim());
     const mediaImageClass = hasOverlayText
       ? 'w-full h-full object-contain sm:object-cover object-center block'
-      : 'w-full h-auto max-h-[280px] object-contain object-center sm:h-full sm:max-h-none sm:object-cover block';
+      : 'w-full h-auto max-h-[340px] object-contain object-center sm:h-full sm:max-h-none sm:object-cover block';
 
     const mediaLayer = (
       <>
@@ -119,14 +156,14 @@ export function HeroCarousel({
         ) : hasSlideImage && imgFailed ? (
           <div
             aria-hidden="true"
-            className="w-full aspect-video sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-900 via-[var(--primary-dark)] to-slate-900 flex items-center justify-center"
+            className="w-full aspect-[16/9] sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-900 via-[var(--primary-dark)] to-slate-900 flex items-center justify-center"
           >
             <ImageOff className="w-10 h-10 text-slate-600" />
           </div>
         ) : (
           <div
             aria-hidden="true"
-            className="w-full aspect-video sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-950 via-[var(--primary-dark)] to-slate-900"
+            className="w-full aspect-[16/9] sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-950 via-[var(--primary-dark)] to-slate-900"
           />
         )}
 
@@ -143,8 +180,8 @@ export function HeroCarousel({
       <div
         className={
           hasOverlayText
-            ? 'relative min-h-[190px] sm:min-h-0 sm:h-[310px] lg:h-[360px] w-full flex items-center overflow-hidden bg-slate-900'
-            : 'relative w-full aspect-[16/9] sm:aspect-auto sm:h-[310px] lg:h-[360px] flex items-center justify-center overflow-hidden bg-slate-900'
+            ? 'relative w-full aspect-[16/9] min-h-[190px] sm:aspect-auto sm:min-h-0 sm:h-[310px] lg:h-[360px] flex items-center overflow-hidden bg-slate-900'
+            : 'relative w-full sm:h-[310px] lg:h-[360px] flex items-center justify-center overflow-hidden bg-slate-950'
         }
       >
         {!hasOverlayText && resolvedLink ? (
@@ -154,7 +191,7 @@ export function HeroCarousel({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open promotional banner link"
-              className="flex w-full h-full items-center justify-center"
+              className="flex w-full h-full items-center justify-center overflow-hidden"
             >
               {mediaLayer}
             </a>
@@ -163,15 +200,15 @@ export function HeroCarousel({
               type="button"
               onClick={() => handleInternalRedirect(resolvedLink)}
               aria-label="Open promotional banner destination"
-              className="flex w-full h-full items-center justify-center cursor-pointer text-left"
+              className="flex w-full h-full items-center justify-center overflow-hidden cursor-pointer text-left"
             >
               {mediaLayer}
             </button>
           )
         ) : !hasOverlayText ? (
-          <div className="flex w-full h-full items-center justify-center">{mediaLayer}</div>
+          <div className="flex w-full h-full items-center justify-center overflow-hidden">{mediaLayer}</div>
         ) : (
-          <div className="absolute inset-0 w-full h-full">{mediaLayer}</div>
+          <div className="absolute inset-0 w-full h-full overflow-hidden">{mediaLayer}</div>
         )}
 
         {hasOverlayText && (

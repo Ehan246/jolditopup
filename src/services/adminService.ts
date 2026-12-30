@@ -16,6 +16,8 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
+  AdminAuditLogAction,
+  AdminAuditLogRecord,
   ClearTransactionalDataProgress,
   ClearTransactionalDataSummary,
   DepositRecord,
@@ -85,6 +87,17 @@ export async function fetchAllOrdersAdmin(): Promise<OrderRecord[]> {
           data.orderDetails && typeof data.orderDetails === 'object'
             ? (data.orderDetails as Record<string, string>)
             : undefined,
+        orderDetailsEncrypted:
+          typeof data.orderDetailsEncrypted === 'string' && data.orderDetailsEncrypted
+            ? data.orderDetailsEncrypted
+            : undefined,
+        orderDetailsPurgedAtMs: data.orderDetailsPurgedAt
+          ? tsToMillis(data.orderDetailsPurgedAt)
+          : undefined,
+        orderDetailsPurgeNote:
+          typeof data.orderDetailsPurgeNote === 'string' && data.orderDetailsPurgeNote
+            ? data.orderDetailsPurgeNote
+            : undefined,
         couponCode: data.couponCode ? String(data.couponCode) : undefined,
         discountBdt:
           typeof data.discountBdt === 'number'
@@ -110,8 +123,28 @@ export async function fetchPaymentTransactionsAdmin(): Promise<PaymentTransactio
       limit(200)
     );
     const snap = await getDocs(q);
+    const pickNonEmpty = (...values: unknown[]): string | undefined => {
+      for (const v of values) {
+        const s =
+          typeof v === 'string'
+            ? v.trim()
+            : v != null
+              ? String(v).trim()
+              : '';
+        if (s) return s;
+      }
+      return undefined;
+    };
     return snap.docs.map((d) => {
       const data = d.data();
+      const resolvedTxnId = pickNonEmpty(
+        data.txnId,
+        data.paymentTxnId,
+        data.gatewayTxnId
+      );
+      const resolvedEmail = pickNonEmpty(data.customerEmail, data.userEmail);
+      const resolvedStatus = (pickNonEmpty(data.status) as OrderStatus) ?? 'Pending';
+      const resolvedGatewayStatus = pickNonEmpty(data.gatewayStatus, data.status);
       return {
         id: d.id,
         type: data.type === 'deposit' ? 'deposit' : 'order',
@@ -121,7 +154,8 @@ export async function fetchPaymentTransactionsAdmin(): Promise<PaymentTransactio
           : undefined,
         orderNumber: String(data.orderNumber ?? ''),
         userId: String(data.userId ?? ''),
-        userEmail: data.userEmail ? String(data.userEmail) : undefined,
+        userEmail: resolvedEmail,
+        customerEmail: resolvedEmail,
         customerName: String(data.customerName ?? ''),
         gateway: String(data.gateway ?? 'emonpay'),
         paymentMethod: (data.paymentMethod as PaymentMethodId) ?? 'emonpay',
@@ -129,11 +163,12 @@ export async function fetchPaymentTransactionsAdmin(): Promise<PaymentTransactio
         paidAmount:
           typeof data.paidAmount === 'number' ? Number(data.paidAmount) : undefined,
         currency: data.currency ? String(data.currency) : 'BDT',
-        paymentTxnId: data.paymentTxnId ? String(data.paymentTxnId) : undefined,
-        status: (data.status as OrderStatus) ?? 'Pending',
-        gatewayStatus: data.gatewayStatus ? String(data.gatewayStatus) : undefined,
+        txnId: resolvedTxnId,
+        paymentTxnId: resolvedTxnId,
+        status: resolvedStatus,
+        gatewayStatus: resolvedGatewayStatus,
         processed: Boolean(data.processed),
-        failureReason: data.failureReason ? String(data.failureReason) : undefined,
+        failureReason: pickNonEmpty(data.failureReason),
         createdAtMs: tsToMillis(data.createdAt),
         paidAtMs: data.paidAt ? tsToMillis(data.paidAt) : undefined,
         updatedAtMs: data.updatedAt ? tsToMillis(data.updatedAt) : undefined,
@@ -373,10 +408,28 @@ export async function updateOrderStatusAdmin(
     const matchedFeedIds = await findMatchingRecentFeedIds(orderId, orderData);
 
     const batch = writeBatch(db);
-    batch.update(orderRef, {
+    const orderUpdatePayload: Record<string, unknown> = {
       status: nextStatus,
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    batch.update(orderRef, orderUpdatePayload);
+
+    // Keep paymentTransactions/{orderId}.status in sync when an EmonPay transaction doc exists
+    let syncedPaymentTxn = false;
+    try {
+      const paymentTxnRef = doc(db, 'paymentTransactions', orderId);
+      const paymentTxnSnap = await getDoc(paymentTxnRef);
+      if (paymentTxnSnap.exists()) {
+        batch.update(paymentTxnRef, {
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+        syncedPaymentTxn = true;
+      }
+    } catch {
+      // Non-fatal if paymentTransactions lookup fails; order & recentFeed still update
+    }
 
     const orderNumber =
       typeof orderData?.orderNumber === 'string'
@@ -438,19 +491,133 @@ export async function updateOrderStatusAdmin(
       }
     }
 
-    console.log('Admin updated status to:', nextStatus);
-    console.log('[updateOrderStatusAdmin] Updating orders and recentFeed:', {
-      orderId,
-      orderNumber: orderNumber ?? null,
-      nextStatus,
-      ordersPath: path,
-      updatedRecentFeedIds: matchedFeedIds,
-      createdRecentFeedId: createdFeedId,
-    });
+    if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+      console.log('[updateOrderStatusAdmin] Updating orders and recentFeed:', {
+        orderId,
+        orderNumber: orderNumber ?? null,
+        nextStatus,
+        ordersPath: path,
+        updatedRecentFeedIds: matchedFeedIds,
+        createdRecentFeedId: createdFeedId,
+        syncedPaymentTxn,
+      });
+    }
 
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function revealOrderCredentialAdmin(
+  orderId: string,
+  fieldLabel: string,
+  action: 'reveal' | 'copy' = 'reveal'
+): Promise<{ value: string; auditLogId?: string }> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Admin authentication required.');
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch('/api/orders/reveal-field', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ orderId, fieldLabel, action }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    value?: string;
+    auditLogId?: string;
+    error?: string;
+  };
+  if (!res.ok || typeof body.value !== 'string') {
+    throw new Error(body.error || 'Unable to reveal credential.');
+  }
+  return { value: body.value, auditLogId: body.auditLogId };
+}
+
+export async function decryptAllOrderCredentialsForCopyAdmin(
+  orderId: string
+): Promise<{ values: Record<string, string>; auditLogId?: string }> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Admin authentication required.');
+  }
+  const idToken = await user.getIdToken();
+  const res = await fetch('/api/orders/reveal-field', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ orderId, action: 'copy_order_details' }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    values?: Record<string, string>;
+    auditLogId?: string;
+    error?: string;
+  };
+  if (!res.ok || !body.values || typeof body.values !== 'object') {
+    throw new Error(body.error || 'Unable to decrypt credentials for order copy.');
+  }
+  return { values: body.values, auditLogId: body.auditLogId };
+}
+
+export async function logAdminAuditActionAdmin(input: {
+  action: AdminAuditLogAction;
+  orderId: string;
+  orderNumber: string;
+  fieldLabel: string;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const logId = `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const path = `adminAuditLogs/${logId}`;
+  try {
+    await setDoc(doc(db, 'adminAuditLogs', logId), {
+      adminUid: user.uid,
+      adminEmail: String(user.email || '').slice(0, 120),
+      action: input.action,
+      orderId: String(input.orderId || 'unknown').slice(0, 128),
+      orderNumber: String(input.orderNumber || '').slice(0, 40),
+      fieldLabel: String(input.fieldLabel || '').slice(0, 80),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAdminAuditLogsAdmin(
+  maxResults = 150
+): Promise<AdminAuditLogRecord[]> {
+  const path = 'adminAuditLogs';
+  try {
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      limit(Math.max(10, Math.min(300, maxResults)))
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        adminUid: String(data.adminUid ?? ''),
+        adminEmail: String(data.adminEmail ?? ''),
+        action: (data.action as AdminAuditLogAction) ?? 'REVEAL_ORDER_CREDENTIAL',
+        orderId: String(data.orderId ?? ''),
+        orderNumber: String(data.orderNumber ?? ''),
+        fieldLabel: String(data.fieldLabel ?? ''),
+        createdAtMs: tsToMillis(data.createdAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
@@ -935,10 +1102,12 @@ export async function processRefundRequestAdmin(
               updatedAt: serverTimestamp(),
             });
           });
-          console.log('[processRefundRequestAdmin] Syncing cancelled order to recentFeed:', {
-            orderId: refund.orderId,
-            matchedFeedIds,
-          });
+          if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+            console.log('[processRefundRequestAdmin] Syncing cancelled order to recentFeed:', {
+              orderId: refund.orderId,
+              matchedFeedIds,
+            });
+          }
           await feedBatch.commit();
         }
       }
@@ -956,338 +1125,136 @@ export async function processRefundRequestAdmin(
   }
 }
 
+async function callPrivilegedAdminEndpoint<TResponse>(
+  endpoint: string,
+  payload: Record<string, unknown>
+): Promise<TResponse> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Admin session expired. Please sign in again.');
+  }
+
+  const idToken = await currentUser.getIdToken();
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = (await res.json().catch(() => null)) as
+    | ({ ok?: boolean; error?: string } & TResponse)
+    | null;
+
+  if (!res.ok || !data) {
+    throw new Error(
+      data?.error || `Server request to ${endpoint} failed (HTTP ${res.status}).`
+    );
+  }
+
+  return data;
+}
+
 /**
- * Permanently deletes all transactional documents from Firestore collections:
- * orders, deposits, recentFeed, tickets, refundRequests, couponUsages.
- * Does NOT delete users, games/catalogProducts, siteSettings, or coupons.
+ * Permanently deletes all transactional documents via the privileged Admin SDK server endpoint:
+ * orders, deposits, recentFeed, tickets, refundRequests, couponUsages, paymentTransactions,
+ * paymentWebhooks, counters, and carts.
+ * Preserves users, catalogProducts, siteSettings, coupons, and RTDB CMS settings.
  */
 export async function clearTransactionalDataAdmin(
-  onProgress?: (progress: ClearTransactionalDataProgress) => void
+  onProgress?: (progress: ClearTransactionalDataProgress) => void,
+  confirmation = 'DELETE'
 ): Promise<ClearTransactionalDataSummary> {
-  const collectionsToClear: { name: keyof Omit<ClearTransactionalDataSummary, 'totalDeleted'>; label: string }[] = [
-    { name: 'orders', label: 'Orders' },
-    { name: 'deposits', label: 'Deposits' },
-    { name: 'recentFeed', label: 'Recent Feed' },
-    { name: 'tickets', label: 'Support Tickets' },
-    { name: 'refundRequests', label: 'Refund Requests' },
-    { name: 'couponUsages', label: 'Coupon Usages' },
-  ];
+  onProgress?.({
+    collection: 'server',
+    collectionIndex: 1,
+    totalCollections: 2,
+    deletedSoFar: 0,
+    message: 'Purging transactional collections on server...',
+  });
 
-  const counts: Record<string, number> = {
-    orders: 0,
-    deposits: 0,
-    recentFeed: 0,
-    tickets: 0,
-    refundRequests: 0,
-    couponUsages: 0,
-  };
+  const result = await callPrivilegedAdminEndpoint<{
+    summary: ClearTransactionalDataSummary;
+  }>('/api/admin/purge-transactional', {
+    confirmation,
+  });
 
-  let totalDeleted = 0;
-
-  for (let i = 0; i < collectionsToClear.length; i++) {
-    const col = collectionsToClear[i];
-    onProgress?.({
-      collection: col.name,
-      collectionIndex: i + 1,
-      totalCollections: collectionsToClear.length,
-      deletedSoFar: totalDeleted,
-      message: `Fetching documents from ${col.label}...`,
-    });
-
-    try {
-      const snap = await getDocs(collection(db, col.name));
-      const docs = snap.docs;
-      const CHUNK_SIZE = 400; // Firestore limit is 500 per batch
-      let colDeleted = 0;
-
-      if (docs.length === 0) {
-        onProgress?.({
-          collection: col.name,
-          collectionIndex: i + 1,
-          totalCollections: collectionsToClear.length,
-          deletedSoFar: totalDeleted,
-          message: `${col.label} is already empty.`,
-        });
-      } else {
-        for (let j = 0; j < docs.length; j += CHUNK_SIZE) {
-          const chunk = docs.slice(j, j + CHUNK_SIZE);
-          const batch = writeBatch(db);
-          for (const d of chunk) {
-            batch.delete(d.ref);
-          }
-          await batch.commit();
-          colDeleted += chunk.length;
-          onProgress?.({
-            collection: col.name,
-            collectionIndex: i + 1,
-            totalCollections: collectionsToClear.length,
-            deletedSoFar: totalDeleted + colDeleted,
-            message: `Deleted ${colDeleted} / ${docs.length} in ${col.label}...`,
-          });
-        }
-      }
-
-      counts[col.name] = colDeleted;
-      totalDeleted += colDeleted;
-    } catch (err) {
-      console.error(`[clearTransactionalDataAdmin] Failed to clear collection ${col.name}:`, err);
-      handleFirestoreError(err, OperationType.DELETE, col.name);
-    }
+  if (!result.summary) {
+    throw new Error('Server did not return a purge summary.');
   }
 
-  const summary: ClearTransactionalDataSummary = {
-    orders: counts.orders,
-    deposits: counts.deposits,
-    recentFeed: counts.recentFeed,
-    tickets: counts.tickets,
-    refundRequests: counts.refundRequests,
-    couponUsages: counts.couponUsages,
-    totalDeleted,
-  };
+  onProgress?.({
+    collection: 'complete',
+    collectionIndex: 2,
+    totalCollections: 2,
+    deletedSoFar: result.summary.totalDeleted,
+    message: `Purge complete (${result.summary.totalDeleted} documents deleted).`,
+  });
 
-  console.log('[clearTransactionalDataAdmin] Purge complete:', summary);
-  return summary;
+  return result.summary;
 }
 
 /**
- * Downloads a comprehensive JSON backup of all Firestore collections and RTDB nodes.
+ * Downloads a comprehensive JSON backup of all Firestore collections (including paymentTransactions,
+ * paymentWebhooks, counters, carts, admins, adminAuditLogs) and RTDB nodes via the server endpoint.
+ * Throws visibly on any read failure so incomplete backups are never silently exported.
  */
 export async function backupDatabaseJson(currentAdminUid: string): Promise<string> {
-  const collectionsList = [
-    'orders',
-    'deposits',
-    'recentFeed',
-    'tickets',
-    'refundRequests',
-    'couponUsages',
-    'coupons',
-    'users',
-    'catalogProducts',
-    'siteSettings',
-  ];
+  const result = await callPrivilegedAdminEndpoint<{
+    backup: Record<string, unknown>;
+  }>('/api/admin/backup', {
+    requestedByAdminUid: currentAdminUid,
+  });
 
-  const firestoreBackup: Record<string, Record<string, unknown>> = {};
-
-  for (const colName of collectionsList) {
-    try {
-      const snap = await getDocs(collection(db, colName));
-      const docsMap: Record<string, unknown> = {};
-      snap.docs.forEach((d) => {
-        docsMap[d.id] = d.data();
-      });
-      firestoreBackup[colName] = docsMap;
-    } catch (err) {
-      console.warn(`[backupDatabaseJson] Could not backup collection ${colName}:`, err);
-      firestoreBackup[colName] = {};
-    }
+  if (!result.backup) {
+    throw new Error('Server returned an empty backup payload.');
   }
 
-  let rtdbBackup: Record<string, unknown> = {};
-  try {
-    const { get: rtdbGet, ref: rtdbRef } = await import('firebase/database');
-    const { rtdb: rtdbInstance } = await import('../firebase');
-    const snap = await rtdbGet(rtdbRef(rtdbInstance));
-    if (snap.exists()) {
-      rtdbBackup = snap.val() as Record<string, unknown>;
-    }
-  } catch (err) {
-    console.warn('[backupDatabaseJson] Could not backup RTDB:', err);
-  }
-
-  const fullBackup = {
-    version: '1.0',
-    exportedAt: new Date().toISOString(),
-    exportedByAdminUid: currentAdminUid,
-    firestore: firestoreBackup,
-    rtdb: rtdbBackup,
-  };
-
-  return JSON.stringify(fullBackup, null, 2);
+  return JSON.stringify(result.backup, null, 2);
 }
 
 /**
- * Performs a Full Website Reset:
- * Wipes orders, deposits, recentFeed, tickets, refundRequests, couponUsages, coupons,
- * users (except current admin UID), and catalogProducts from Firestore.
- * Wipes RTDB nodes: games, banners, settings, admins (except current admin UID).
- * Optionally re-seeds default games and settings.
+ * Performs a Full Website Reset via the privileged server endpoint:
+ * Wipes all transactional and catalog/user Firestore collections (preserving current admin UID),
+ * clears RTDB nodes (games, banners, settings), preserves RTDB admins/{uid}: true boolean access,
+ * and optionally re-seeds complete default games and settings.
  */
 export async function fullWebsiteResetAdmin(
   currentAdminUid: string,
   options: { reseed: boolean },
-  onProgress?: (progress: FullWebsiteResetProgress) => void
+  onProgress?: (progress: FullWebsiteResetProgress) => void,
+  confirmation = 'RESET WEBSITE'
 ): Promise<FullWebsiteResetSummary> {
-  const totalSteps = 4;
-  let stepIndex = 1;
-
   onProgress?.({
-    stepIndex,
-    totalSteps,
-    taskLabel: 'Clearing Firestore Collections',
-    message: 'Wiping transactional and user documents from Firestore...',
+    stepIndex: 1,
+    totalSteps: 2,
+    taskLabel: 'Executing Server Reset',
+    message: options.reseed
+      ? 'Wiping Firestore & RTDB and reseeding default storefront data...'
+      : 'Wiping Firestore & RTDB without reseeding...',
   });
 
-  const firestoreCollectionsToWipe = [
-    'orders',
-    'deposits',
-    'recentFeed',
-    'tickets',
-    'refundRequests',
-    'couponUsages',
-    'coupons',
-    'catalogProducts',
-  ];
-
-  const counts: Record<string, number> = {
-    orders: 0,
-    deposits: 0,
-    recentFeed: 0,
-    tickets: 0,
-    refundRequests: 0,
-    couponUsages: 0,
-    coupons: 0,
-    users: 0,
-    catalogProducts: 0,
-  };
-
-  let totalFirestoreDeleted = 0;
-
-  for (const colName of firestoreCollectionsToWipe) {
-    try {
-      const snap = await getDocs(collection(db, colName));
-      const docs = snap.docs;
-      const CHUNK_SIZE = 400;
-      let deleted = 0;
-      for (let j = 0; j < docs.length; j += CHUNK_SIZE) {
-        const chunk = docs.slice(j, j + CHUNK_SIZE);
-        const batch = writeBatch(db);
-        for (const d of chunk) {
-          batch.delete(d.ref);
-        }
-        await batch.commit();
-        deleted += chunk.length;
-      }
-      counts[colName] = deleted;
-      totalFirestoreDeleted += deleted;
-    } catch (err) {
-      console.error(`[fullWebsiteResetAdmin] Error wiping ${colName}:`, err);
-    }
-  }
-
-  // Wipe users except current admin UID
-  try {
-    const usersSnap = await getDocs(collection(db, 'users'));
-    const userDocsToDel = usersSnap.docs.filter((d) => d.id !== currentAdminUid);
-    const CHUNK_SIZE = 400;
-    let deletedUsers = 0;
-    for (let j = 0; j < userDocsToDel.length; j += CHUNK_SIZE) {
-      const chunk = userDocsToDel.slice(j, j + CHUNK_SIZE);
-      const batch = writeBatch(db);
-      for (const d of chunk) {
-        batch.delete(d.ref);
-      }
-      await batch.commit();
-      deletedUsers += chunk.length;
-    }
-    counts.users = deletedUsers;
-    totalFirestoreDeleted += deletedUsers;
-  } catch (err) {
-    console.error('[fullWebsiteResetAdmin] Error wiping users:', err);
-  }
-
-  stepIndex = 2;
-  onProgress?.({
-    stepIndex,
-    totalSteps,
-    taskLabel: 'Clearing Realtime Database',
-    message: 'Clearing RTDB nodes (games, banners, settings, admins)...',
+  const result = await callPrivilegedAdminEndpoint<{
+    summary: FullWebsiteResetSummary;
+  }>('/api/admin/full-reset', {
+    requestedByAdminUid: currentAdminUid,
+    reseed: Boolean(options.reseed),
+    confirmation,
   });
 
-  let rtdbNodesCleared = 0;
-  try {
-    const { ref: rtdbRef, remove: rtdbRemove, get: rtdbGet } = await import('firebase/database');
-    const { rtdb: rtdbInstance } = await import('../firebase');
-
-    const nodesToClear = ['games', 'banners', 'settings', 'siteSettings', 'paymentChannels', 'categories'];
-    for (const nodeKey of nodesToClear) {
-      await rtdbRemove(rtdbRef(rtdbInstance, nodeKey)).catch(() => {});
-      rtdbNodesCleared += 1;
-    }
-
-    // Admins node: preserve current admin UID
-    const adminsSnap = await rtdbGet(rtdbRef(rtdbInstance, 'admins')).catch(() => null);
-    if (adminsSnap && adminsSnap.exists()) {
-      const adminsVal = adminsSnap.val() as Record<string, unknown>;
-      if (adminsVal && typeof adminsVal === 'object') {
-        const preservedAdmins: Record<string, unknown> = {};
-        if (adminsVal[currentAdminUid]) {
-          preservedAdmins[currentAdminUid] = adminsVal[currentAdminUid];
-        } else {
-          preservedAdmins[currentAdminUid] = { uid: currentAdminUid, email: 'admin', createdAt: Date.now() };
-        }
-        await rtdbRef(rtdbInstance, 'admins');
-        const { set: rtdbSet } = await import('firebase/database');
-        await rtdbSet(rtdbRef(rtdbInstance, 'admins'), preservedAdmins).catch(() => {});
-      }
-    }
-  } catch (err) {
-    console.warn('[fullWebsiteResetAdmin] RTDB clear warning:', err);
+  if (!result.summary) {
+    throw new Error('Server did not return a full reset summary.');
   }
 
-  stepIndex = 3;
-  if (options.reseed) {
-    onProgress?.({
-      stepIndex,
-      totalSteps,
-      taskLabel: 'Reseeding Defaults',
-      message: 'Seeding default games and store settings...',
-    });
-    try {
-      const { CATALOG_PRODUCTS, DEFAULT_CATEGORIES, HERO_SLIDES } = await import('../data/catalog');
-      const { ensureRtdbGamesSeeded, saveCategoriesRtdb, saveBannersRtdb, saveGeneralSettingsRtdb } = await import('./realtimeCmsService');
-      const { DEFAULT_GENERAL_SETTINGS } = await import('../utils/adminLogic');
-      const { DEFAULT_SITE_SETTINGS } = await import('./realtimeCmsService');
-
-      await ensureRtdbGamesSeeded(CATALOG_PRODUCTS, false);
-      await saveCategoriesRtdb(DEFAULT_CATEGORIES).catch(() => {});
-      await saveBannersRtdb(HERO_SLIDES, DEFAULT_SITE_SETTINGS).catch(() => {});
-      await saveGeneralSettingsRtdb(DEFAULT_GENERAL_SETTINGS).catch(() => {});
-    } catch (err) {
-      console.warn('[fullWebsiteResetAdmin] Reseed warning:', err);
-    }
-  } else {
-    onProgress?.({
-      stepIndex,
-      totalSteps,
-      taskLabel: 'Skipping Reseed',
-      message: 'Keeping site completely unseeded as requested...',
-    });
-  }
-
-  stepIndex = 4;
   onProgress?.({
-    stepIndex,
-    totalSteps,
+    stepIndex: 2,
+    totalSteps: 2,
     taskLabel: 'Finalizing Reset',
-    message: 'Reset complete.',
+    message: 'Full website reset complete.',
   });
 
-  const summary: FullWebsiteResetSummary = {
-    ordersDeleted: counts.orders,
-    depositsDeleted: counts.deposits,
-    recentFeedDeleted: counts.recentFeed,
-    ticketsDeleted: counts.tickets,
-    refundRequestsDeleted: counts.refundRequests,
-    couponUsagesDeleted: counts.couponUsages,
-    couponsDeleted: counts.coupons,
-    usersDeleted: counts.users,
-    catalogProductsDeleted: counts.catalogProducts,
-    rtdbNodesCleared,
-    totalFirestoreDeleted,
-    reseeded: options.reseed,
-  };
-
-  console.log('[fullWebsiteResetAdmin] Reset summary:', summary);
-  return summary;
+  return result.summary;
 }
 

@@ -86,7 +86,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'orderNumber', 'userId', 'userEmail', 'customerName', 'productId', 'productTitle',
           'packageId', 'packageLabel', 'amountBdt', 'playerUid', 'zoneId',
-          'orderDetails', 'couponCode', 'discountBdt',
+          'orderDetails', 'orderDetailsEncrypted', 'orderDetailsPurgedAt', 'orderDetailsPurgeNote',
+          'couponCode', 'discountBdt',
           'billingEmail', 'billingPhone', 'billingAddress',
           'paymentMethod', 'senderNumber', 'trxId',
           'paymentTxnId', 'paidAmount', 'paidAt',
@@ -105,6 +106,9 @@ service cloud.firestore {
         && data.playerUid is string && data.playerUid.size() >= 1 && data.playerUid.size() <= 100
         && data.zoneId is string && data.zoneId.size() <= 40
         && (!('orderDetails' in data) || (data.orderDetails is map && data.orderDetails.size() <= 30))
+        && (!('orderDetailsEncrypted' in data) || (data.orderDetailsEncrypted is string && data.orderDetailsEncrypted.size() <= 8000))
+        && (!('orderDetailsPurgedAt' in data) || (data.orderDetailsPurgedAt is timestamp))
+        && (!('orderDetailsPurgeNote' in data) || (data.orderDetailsPurgeNote is string && data.orderDetailsPurgeNote.size() <= 200))
         && (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32))
         && (!('discountBdt' in data) || (data.discountBdt is number && data.discountBdt >= 0 && data.discountBdt <= data.amountBdt && data.discountBdt <= 50000))
         && (!('billingEmail' in data) || (data.billingEmail is string && data.billingEmail.size() <= 120))
@@ -326,7 +330,8 @@ service cloud.firestore {
           'couponId', 'couponCode', 'userId', 'orderId', 'orderNumber', 'discountBdt', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'couponId', 'couponCode', 'userId', 'orderId', 'orderNumber', 'discountBdt', 'createdAt'
+          'couponId', 'couponCode', 'userId', 'orderId', 'orderNumber', 'discountBdt',
+          'status', 'createdAt', 'paidAt', 'updatedAt'
         ])
         && data.couponId is string && isValidId(data.couponId)
         && data.couponCode is string && data.couponCode.size() >= 2 && data.couponCode.size() <= 32
@@ -335,7 +340,10 @@ service cloud.firestore {
         && data.orderId is string && isValidId(data.orderId)
         && data.orderNumber is string && data.orderNumber.size() >= 5 && data.orderNumber.size() <= 32
         && data.discountBdt is number && data.discountBdt >= 0 && data.discountBdt <= 50000
-        && data.createdAt is timestamp;
+        && (!('status' in data) || (data.status in ['reserved', 'confirmed']))
+        && data.createdAt is timestamp
+        && (!('paidAt' in data) || (data.paidAt is timestamp))
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp));
     }
 
     // Admins Directory
@@ -413,20 +421,12 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // Orders Collection
+    // Orders Collection (Creation strictly server-side via /api/orders/create & /api/emonpay/create)
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
 
-      allow create: if isSignedIn()
-        && isValidId(orderId)
-        && isValidOrder(incoming(), true)
-        && incoming().paymentMethod != 'moynapay'
-        && incoming().paymentMethod != 'emonpay'
-        && incoming().status == 'Pending'
-        && isNotBanned()
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+      allow create: if false;
 
       allow update: if isAdmin()
         && isValidId(orderId)
@@ -443,7 +443,12 @@ service cloud.firestore {
     match /paymentTransactions/{txnId} {
       allow get: if isValidId(txnId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
-      allow write: if false;
+      allow create, delete: if false;
+      allow update: if isAdmin()
+        && isValidId(txnId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().status in ['Pending', 'Paid', 'Processing', 'Completed', 'Failed', 'Cancelled']
+        && incoming().updatedAt == request.time;
     }
 
     // Strictly Server-Only Webhook Idempotency Ledger
@@ -574,23 +579,15 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(settingId);
     }
 
-    // Anonymized Public Latest Orders Feed (Zero PII)
+    // Anonymized Public Latest Orders Feed (Zero PII; created server-side or by Admin)
     match /recentFeed/{feedId} {
       allow get: if isValidId(feedId);
       allow list: if true;
 
-      allow create: if isValidId(feedId)
+      allow create: if isAdmin()
+        && isValidId(feedId)
         && isValidFeedItem(incoming())
-        && (
-          isAdmin() ||
-          (
-            isSignedIn()
-            && incoming().userId == request.auth.uid
-            && incoming().status == 'Pending'
-            && isNotBanned()
-            && incoming().createdAt == request.time
-          )
-        );
+        && incoming().createdAt == request.time;
 
       allow update: if isAdmin()
         && isValidId(feedId)
@@ -636,7 +633,7 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
-    // Promotional Coupons Collection (Public read, Admin write + atomic checkout usage increment)
+    // Promotional Coupons Collection (Public read, Admin-only write; usage count mutated strictly server-side)
     match /coupons/{couponId} {
       allow get: if isValidId(couponId);
       allow list: if true;
@@ -648,38 +645,28 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isValidId(couponId)
+      allow update: if isAdmin()
+        && isValidId(couponId)
         && isValidCoupon(incoming(), couponId)
         && incoming().code == existing().code
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          isAdmin() ||
-          (
-            isVerifiedUser()
-            && isNotBanned()
-            && existing().active == true
-            && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
-            && incoming().usedCount == existing().usedCount + 1
-            && (!('usageLimit' in existing()) || existing().usageLimit == 0 || incoming().usedCount <= existing().usageLimit)
-          )
-        );
+        && incoming().updatedAt == request.time;
 
       allow delete: if isAdmin() && isValidId(couponId);
     }
 
-    // Coupon Redemption Usage Logs (User creates own on checkout, Admin & owner read)
+    // Coupon Redemption Usage Logs (Strictly server-created inside reservation transactions; Admin & owner read)
     match /couponUsages/{usageId} {
       allow get: if isValidId(usageId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
       allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
 
-      allow create: if isVerifiedUser()
-        && isValidId(usageId)
-        && isNotBanned()
-        && isValidCouponUsage(incoming(), true)
-        && incoming().createdAt == request.time;
+      allow create: if false;
 
-      allow update, delete: if isAdmin() && isValidId(usageId);
+      allow update: if isAdmin()
+        && isValidId(usageId)
+        && isValidCouponUsage(incoming(), false);
+
+      allow delete: if isAdmin() && isValidId(usageId);
     }
 
     // Atomic Deposit Counter for Unique Deposit Numbers
@@ -704,6 +691,37 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow delete: if isAdmin() && isValidId(counterId);
+    }
+
+    // Immutable Admin Audit Logs (credential reveals, copies, purges)
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll([
+          'adminUid', 'adminEmail', 'action', 'orderId', 'orderNumber', 'fieldLabel', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'adminUid', 'adminEmail', 'action', 'orderId', 'orderNumber', 'fieldLabel', 'createdAt'
+        ])
+        && data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128
+        && data.adminEmail is string && data.adminEmail.size() <= 120
+        && data.action in [
+          'REVEAL_ORDER_CREDENTIAL',
+          'COPY_ORDER_CREDENTIAL',
+          'COPY_ORDER_DETAILS'
+        ]
+        && data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128
+        && data.orderNumber is string && data.orderNumber.size() <= 40
+        && data.fieldLabel is string && data.fieldLabel.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAdminAuditLog(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
   }
 }

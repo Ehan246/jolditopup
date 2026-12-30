@@ -21,8 +21,16 @@ import {
   encryptSensitiveOrderDetails,
   hasSensitiveOrderDetails,
 } from '../_lib/orderCrypto.js';
+import {
+  activeManualMethodIds,
+  maintenanceError,
+  trxIdUsedBefore,
+  trxKey,
+} from '../_lib/orderGuards.js';
 
 const PAYMENT_METHOD_RE = /^[a-zA-Z0-9_-]{2,64}$/;
+const DUPLICATE_TRX_ERROR =
+  'This transaction ID has already been used. Check your TrxID or contact support.';
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -43,6 +51,9 @@ export async function onRequestPost(context) {
         401
       );
     }
+
+    const closed = await maintenanceError(fb);
+    if (closed) return jsonResponse({ error: closed }, 503);
 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
@@ -71,6 +82,19 @@ export async function onRequestPost(context) {
       }
       if (trxId.length < 4) {
         return jsonResponse({ error: 'Please enter a valid transaction ID (TrxID).' }, 400);
+      }
+    }
+
+    if (paymentMethod !== 'wallet') {
+      const methods = activeManualMethodIds(await fb.rtdbGet('settings/paymentGateways'));
+      if (!methods.has(paymentMethod)) {
+        return jsonResponse({ error: 'This payment method is not available.' }, 400);
+      }
+      if (trxKey(trxId).length < 4) {
+        return jsonResponse({ error: 'Please enter a valid transaction ID (TrxID).' }, 400);
+      }
+      if (await trxIdUsedBefore(fb, trxId)) {
+        return jsonResponse({ error: DUPLICATE_TRX_ERROR }, 409);
       }
     }
 
@@ -237,6 +261,12 @@ export async function onRequestPost(context) {
           paymentMethod === 'wallet'
             ? await fb.fsGetDoc('users', authUser.uid, txId)
             : null;
+
+        const trxDocId = paymentMethod === 'wallet' ? '' : trxKey(trxId);
+        if (trxDocId && (await fb.fsGetDoc('trxIds', trxDocId, txId)).exists) {
+          await fb.fsRollback(txId);
+          return jsonResponse({ error: DUPLICATE_TRX_ERROR }, 409);
+        }
 
         const reservation = await reserveCouponInTransaction({
           fb,
@@ -486,6 +516,18 @@ export async function onRequestPost(context) {
             ['updatedAt']
           )
         );
+
+        if (trxDocId) {
+          writes.push(
+            fb.makeSetWrite(
+              'trxIds',
+              trxDocId,
+              { userId: authUser.uid, orderId: primaryOrderId, paymentMethod },
+              ['createdAt'],
+              { exists: false }
+            )
+          );
+        }
 
         await fb.fsCommit(writes, txId);
 

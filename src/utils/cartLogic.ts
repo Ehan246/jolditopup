@@ -10,7 +10,32 @@ import type {
 } from '../types/store';
 import { validateDynamicCoupon } from './couponLogic';
 
-export const CART_STORAGE_KEY = 'jolditopup_cart_v1';
+export const CART_STORAGE_KEY = 'jolditopup_cart_v2';
+const CART_OWNER_KEY = 'jolditopup_cart_owner';
+const LEGACY_CART_KEY = 'jolditopup_cart_v1';
+
+/** True when the cart on this device belongs to a different (or signed-out) account. */
+export function shouldDiscardCart(ownerUid: string | null, currentUid: string | null): boolean {
+  return Boolean(ownerUid) && ownerUid !== currentUid;
+}
+
+export function getCartOwner(): string | null {
+  try {
+    return window.localStorage.getItem(CART_OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setCartOwner(uid: string | null): void {
+  try {
+    window.localStorage.removeItem(LEGACY_CART_KEY);
+    if (uid) window.localStorage.setItem(CART_OWNER_KEY, uid);
+    else window.localStorage.removeItem(CART_OWNER_KEY);
+  } catch {
+    // Ignore storage unavailability
+  }
+}
 export const MAX_CART_ITEMS = 25;
 export const MAX_ITEM_QUANTITY = 10;
 

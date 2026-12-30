@@ -22,6 +22,7 @@ import {
   encryptSensitiveOrderDetails,
   hasSensitiveOrderDetails,
 } from '../_lib/orderCrypto.js';
+import { maintenanceError } from '../_lib/orderGuards.js';
 
 async function safeMarkEmonPayFailed({ fb, txnDocId, reason }) {
   try {
@@ -131,6 +132,9 @@ export async function onRequestPost(context) {
         401
       );
     }
+
+    const closed = await maintenanceError(fb);
+    if (closed) return jsonResponse({ error: closed }, 503);
 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {

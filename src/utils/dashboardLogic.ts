@@ -144,11 +144,23 @@ export function validateRefundReason(reason: string): ValidationResult {
   return { valid: true };
 }
 
+/** Only paid orders can be refunded. Gateway orders also need the server's payment stamp. */
+export function isRefundableOrder(order: {
+  status?: unknown;
+  paymentMethod?: unknown;
+  paidAt?: unknown;
+  paidAtMs?: number;
+}): boolean {
+  if (!['Paid', 'Processing', 'Completed'].includes(String(order.status))) return false;
+  const isGateway = ['emonpay', 'moynapay'].includes(String(order.paymentMethod));
+  return !isGateway || Boolean(order.paidAt || order.paidAtMs);
+}
+
 export function canRequestRefund(
   order: OrderRecord,
   existingRefund?: RefundRequest
 ): boolean {
-  if (order.status === 'Cancelled') return false;
+  if (!isRefundableOrder(order)) return false;
   if (existingRefund) return false;
   return order.amountBdt > 0;
 }

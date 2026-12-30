@@ -15,7 +15,10 @@ import {
   verifyWithEmonPayApi,
 } from '../_lib/fulfillment.js';
 
-export async function onRequestPost(context) {
+export const onRequestPost = handleWebhook;
+export const onRequestGet = handleWebhook;
+
+async function handleWebhook(context) {
   const { request, env } = context;
 
   try {
@@ -24,7 +27,8 @@ export async function onRequestPost(context) {
       return jsonResponse({ error: 'EMONPAY_API_KEY is not configured.' }, 500);
     }
 
-    const rawText = await request.text();
+    const rawText = request.method === 'GET' ? '' : await request.text();
+    const query = Object.fromEntries(new URL(request.url).searchParams.entries());
     let payload = {};
     if (rawText) {
       try {
@@ -35,7 +39,8 @@ export async function onRequestPost(context) {
       }
     }
 
-    const transactionId = extractWebhookTransactionId(payload);
+    const transactionId =
+      extractWebhookTransactionId(payload) || extractWebhookTransactionId(query);
     if (!transactionId) {
       return jsonResponse({ error: 'Missing transaction_id in webhook payload.' }, 400);
     }
@@ -60,7 +65,7 @@ export async function onRequestPost(context) {
 
     const fb = createFirebaseClients(env);
     const verifiedFields = extractVerifyFields(verifyCall.raw);
-    const orderId = verifiedFields.orderId || extractWebhookOrderId(payload);
+    const orderId = verifiedFields.orderId || extractWebhookOrderId(payload) || extractWebhookOrderId(query);
 
     const txnDoc = await resolvePaymentTransactionDoc({
       fb,

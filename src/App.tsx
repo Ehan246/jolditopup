@@ -121,6 +121,9 @@ import {
   clearCartFromStorage,
   createEmptyCartState,
   loadCartFromStorage,
+  getCartOwner,
+  setCartOwner,
+  shouldDiscardCart,
   mergeCartStates,
   normalizeCouponCode,
   removeCartItemById,
@@ -285,6 +288,7 @@ export default function App() {
   } | null>(null);
   const cartStateRef = useRef<CartState>(cartState);
   cartStateRef.current = cartState;
+  const cartOwnerRef = useRef<string | null>(getCartOwner());
   const [storeToast, setStoreToast] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -637,6 +641,24 @@ export default function App() {
 
   useEffect(() => {
     if (authLoading) return;
+
+    // Runs for every sign-out path (menu, admin, another tab, expired session)
+    const uid = user?.uid ?? null;
+    if (shouldDiscardCart(cartOwnerRef.current, uid)) {
+      const empty = createEmptyCartState();
+      cartStateRef.current = empty;
+      setCartState(empty);
+      clearCartFromStorage(); // the account's cloud cart is kept
+      try {
+        window.sessionStorage.removeItem('jolditopup_checkout_billing');
+      } catch {
+        // Ignore sessionStorage error
+      }
+      setCheckoutBilling(null);
+      setCheckoutInitialStep(1);
+    }
+    cartOwnerRef.current = uid;
+    setCartOwner(uid);
 
     if (!user) {
       setUserProfile(getEmptyUserProfile());

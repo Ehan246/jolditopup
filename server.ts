@@ -104,6 +104,7 @@ async function startServer() {
   app.post('/api/emonpay/verify', rawBodyParser, adaptPagesHandler(emonpayVerifyPost));
   app.get('/api/emonpay/verify', adaptPagesHandler(emonpayVerifyGet));
   app.post('/api/emonpay/webhook', rawBodyParser, adaptPagesHandler(emonpayWebhookPost));
+  app.get('/api/emonpay/webhook', adaptPagesHandler(emonpayWebhookPost));
   app.post('/api/orders/create', rawBodyParser, adaptPagesHandler(ordersCreatePost));
   app.post('/api/orders/encrypt-fields', rawBodyParser, adaptPagesHandler(ordersEncryptFieldsPost));
   app.post('/api/orders/reveal-field', rawBodyParser, adaptPagesHandler(ordersRevealFieldPost));

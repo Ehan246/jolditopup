@@ -534,7 +534,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.userId == request.auth.uid
         && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.orderNumber == incoming().orderNumber
         && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.amountBdt == incoming().amountBdt
-        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status != 'Cancelled';
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status in ['Paid', 'Processing', 'Completed']
+        && (
+          !(get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.paymentMethod in ['emonpay', 'moynapay'])
+          || 'paidAt' in get(/databases/$(database)/documents/orders/$(incoming().orderId)).data
+        );
 
       allow update: if isAdmin()
         && isValidId(refundId)

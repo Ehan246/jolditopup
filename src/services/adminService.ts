@@ -1,3 +1,4 @@
+import { isRefundableOrder } from '../utils/dashboardLogic';
 import {
   collection,
   deleteDoc,
@@ -1056,6 +1057,13 @@ export async function processRefundRequestAdmin(
       let orderUpdated = false;
 
       if (nextStatus === 'Approved') {
+        const order = orderSnap.data();
+        if (!order || order.userId !== refund.userId || !isRefundableOrder(order)) {
+          throw new Error('Refund not approved: this order is not paid. Reject the request instead.');
+        }
+        if (!(refund.amountBdt > 0) || refund.amountBdt > Number(order.amountBdt)) {
+          throw new Error('Refund not approved: the amount does not match the order.');
+        }
         if (userSnap.exists()) {
           const currentBal = Number(userSnap.data()?.walletBalance ?? 0);
           nextBal = Math.min(500000, currentBal + refund.amountBdt);
@@ -1117,6 +1125,7 @@ export async function processRefundRequestAdmin(
     if (
       error instanceof Error &&
       (error.message.includes('already been processed') ||
+        error.message.includes('Refund not approved') ||
         error.message.includes('not found'))
     ) {
       throw error;

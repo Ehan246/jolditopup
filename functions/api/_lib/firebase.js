@@ -605,8 +605,6 @@ export function createFirebaseClients(env) {
   }
 
   async function isUserAdmin(uid, email = '', emailVerified = false) {
-    if (uid === 'gKDDnc0ecYd9FuDB6dutqpOeoTm1') return true;
-    if (emailVerified && email.toLowerCase() === 'gamerehan65@gmail.com') return true;
     const adminDoc = await fsGetDoc('admins', uid);
     if (adminDoc.exists) return true;
     const rtdbFlag = await rtdbGet(`admins/${uid}`).catch(() => null);

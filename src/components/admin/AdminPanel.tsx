@@ -1,3 +1,4 @@
+import { logError } from '../../utils/logError';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -343,7 +344,11 @@ export function AdminPanel({
         fetchAllDepositsAdmin(),
         fetchAllTicketsAdmin(),
         fetchAllRefundRequestsAdmin(),
-        fetchPaymentTransactionsAdmin().catch(() => []),
+        fetchPaymentTransactionsAdmin().catch((err) => {
+          logError('load payment transactions', err);
+          setLoadError('Payment transactions could not be loaded. Please retry.');
+          return [];
+        }),
       ]);
       setOrders(allOrders);
       setUsers(allUsers);
@@ -525,9 +530,7 @@ export function AdminPanel({
           .then(() => {
             if (auditLogsLoaded) void loadAuditLogs();
           })
-          .catch(() => {
-            // Non-blocking audit write failure on fallback path
-          });
+          .catch((err) => logError('admin audit log', err));
       } else if (auditLogsLoaded) {
         void loadAuditLogs();
       }
@@ -597,9 +600,7 @@ export function AdminPanel({
           .then(() => {
             if (auditLogsLoaded) void loadAuditLogs();
           })
-          .catch(() => {
-            // Non-blocking audit write failure on fallback path
-          });
+          .catch((err) => logError('admin audit log', err));
       } else if (auditLogsLoaded) {
         void loadAuditLogs();
       }

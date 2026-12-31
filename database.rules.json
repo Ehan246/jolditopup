@@ -2,48 +2,48 @@
   "rules": {
     "games": {
       ".read": true,
-      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')"
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)"
     },
     "settings": {
       ".read": true,
-      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')",
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)",
       "paymentGateways": {
         ".read": true,
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)"
       },
       "depositMethods": {
         ".read": true,
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)"
       },
       "policies": {
         ".read": true,
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')"
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)"
       },
       "themeColor": {
         ".read": true,
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)",
         ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
       },
       "seo": {
         ".read": true,
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)",
         ".validate": "newData.hasChildren(['metaTitle', 'metaDescription']) && newData.child('metaTitle').isString() && newData.child('metaTitle').val().length <= 160 && newData.child('metaDescription').isString() && newData.child('metaDescription').val().length <= 500"
       },
       "glassEffect": {
         ".read": true,
-        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)",
         ".validate": "newData.hasChildren(['enabled', 'intensity']) && newData.child('enabled').isBoolean() && (newData.child('intensity').val() == 'light' || newData.child('intensity').val() == 'medium' || newData.child('intensity').val() == 'strong')"
       }
     },
     "banners": {
       ".read": true,
-      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')"
+      ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true)"
     },
     "admins": {
-      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')",
+      ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true)",
       ".write": false,
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true || (auth.token.email_verified == true && auth.token.email == 'gamerehan65@gmail.com') || auth.uid == 'gKDDnc0ecYd9FuDB6dutqpOeoTm1')"
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)"
       }
     }
   }

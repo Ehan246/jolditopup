@@ -352,8 +352,9 @@ export function SupportView({
 
       {/* Contact Admin Channels */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {cfg.whatsappNumber.replace(/[^\d]/g, '') && (
         <a
-          href={`https://wa.me/${cfg.whatsappNumber.replace(/[^\d]/g, '') || '8801700000000'}`}
+          href={`https://wa.me/${cfg.whatsappNumber.replace(/[^\d]/g, '')}`}
           target="_blank"
           rel="noopener noreferrer"
           className="bg-[var(--card-bg-dark)] border border-[var(--card-border-dark)] glass-card-dark hover:border-emerald-400/70 rounded-2xl p-6 transition-colors flex flex-col justify-between gap-4"
@@ -373,6 +374,7 @@ export function SupportView({
             </p>
           </div>
         </a>
+        )}
 
         <a
           href={cfg.telegramUrl || 'https://t.me/jolditopup'}

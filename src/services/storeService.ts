@@ -1,3 +1,5 @@
+import { logError } from '../utils/logError';
+import { isPublicFeedItem } from '../utils/feedVisibility';
 import {
   collection,
   doc,
@@ -105,7 +107,8 @@ export async function fetchRealtimeAdminStatus(
       return false;
     }
     return isRealtimeAdminSnapshotTrue(snapshot.val());
-  } catch {
+  } catch (err) {
+    logError('admin status check', err);
     return false;
   }
 }
@@ -309,7 +312,8 @@ export async function fetchPaymentChannels(): Promise<MfsChannel[]> {
       badgeText: String(ch.badgeText ?? 'bK'),
       isActive: ch.isActive !== false,
     }));
-  } catch {
+  } catch (err) {
+    logError('load payment channels', err);
     return [];
   }
 }
@@ -427,13 +431,14 @@ function mapFeedSnapshotDocs(
 
 export async function fetchPublicFeed(): Promise<FeedItem[]> {
   const path = 'recentFeed';
-  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(20));
+  // Fetch extra so unpaid entries can be hidden and the list still fills up
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
   const snap = await getDocs(q);
   if (snap.empty) {
     return [];
   }
   const cloudItems = mapFeedSnapshotDocs(snap.docs);
-  return selectLatestFeedItems(cloudItems, 10);
+  return selectLatestFeedItems(cloudItems.filter(isPublicFeedItem), 10);
 }
 
 export function subscribePublicFeed(
@@ -441,7 +446,8 @@ export function subscribePublicFeed(
   onError?: (message?: string) => void
 ): () => void {
   const path = 'recentFeed';
-  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(20));
+  // Fetch extra so unpaid entries can be hidden and the list still fills up
+  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(60));
   return onSnapshot(
     q,
     (snap) => {
@@ -450,7 +456,7 @@ export function subscribePublicFeed(
         return;
       }
       const cloudItems = mapFeedSnapshotDocs(snap.docs);
-      onUpdate(selectLatestFeedItems(cloudItems, 10));
+      onUpdate(selectLatestFeedItems(cloudItems.filter(isPublicFeedItem), 10));
     },
     (error) => {
       if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {

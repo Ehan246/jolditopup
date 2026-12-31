@@ -1,3 +1,4 @@
+import { logError } from '../utils/logError';
 import { isRefundableOrder } from '../utils/dashboardLogic';
 import { cancelOrderWithRefund } from './cancelOrder';
 import {
@@ -353,7 +354,10 @@ async function findMatchingRecentFeedIds(
 
   const byOrderIdSnap = await getDocs(
     query(collection(db, 'recentFeed'), where('orderId', '==', orderId), limit(10))
-  ).catch(() => null);
+  ).catch((err) => {
+    logError('find feed entry', err);
+    return null;
+  });
   byOrderIdSnap?.docs.forEach((d) => matchedIds.add(d.id));
 
   const orderNumber =
@@ -365,7 +369,10 @@ async function findMatchingRecentFeedIds(
         where('orderNumber', '==', orderNumber),
         limit(10)
       )
-    ).catch(() => null);
+    ).catch((err) => {
+    logError('find feed entry', err);
+    return null;
+  });
     byOrderNumberSnap?.docs.forEach((d) => matchedIds.add(d.id));
   }
 
@@ -377,7 +384,10 @@ async function findMatchingRecentFeedIds(
     if (orderUserId) {
       const recentSnap = await getDocs(
         query(collection(db, 'recentFeed'), orderBy('createdAt', 'desc'), limit(30))
-      ).catch(() => null);
+      ).catch((err) => {
+    logError('find feed entry', err);
+    return null;
+  });
       const legacyMatch = recentSnap?.docs.find((d) => {
         const fd = d.data();
         return (
@@ -435,8 +445,9 @@ export async function updateOrderStatusAdmin(
         });
         syncedPaymentTxn = true;
       }
-    } catch {
-      // Non-fatal if paymentTransactions lookup fails; order & recentFeed still update
+    } catch (err) {
+      logError('sync payment transaction', err);
+      // Non-fatal: order & recentFeed still update
     }
 
     const orderNumber =
@@ -468,7 +479,8 @@ export async function updateOrderStatusAdmin(
               feedUpdate.customerAlias = maskCustomerName(resolvedOrderCustomerName).slice(0, 40);
             }
           }
-        } catch {
+        } catch (err) {
+          logError('read feed entry', err);
           // Non-fatal: continue updating status
         }
       }

@@ -101,8 +101,14 @@ export async function onRequestPost(context) {
     // 3. Load user profile (ban check), general settings, and catalog authoritatively
     const [userSnap, generalSettings, rtdbGames] = await Promise.all([
       fb.fsGetDoc('users', authUser.uid),
-      fb.rtdbGet('settings/general').catch(() => null),
-      fb.rtdbGet('games').catch(() => null),
+      fb.rtdbGet('settings/general').catch((err) => {
+        console.error('[create] read settings/general failed:', err.message);
+        return null;
+      }),
+      fb.rtdbGet('games').catch((err) => {
+        console.error('[create] read games failed:', err.message);
+        return null;
+      }),
     ]);
 
     if (userSnap.exists && userSnap.data?.isBanned === true) {

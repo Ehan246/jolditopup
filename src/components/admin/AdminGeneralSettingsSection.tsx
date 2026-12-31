@@ -1661,7 +1661,7 @@ export function AdminGeneralSettingsSection({
                         whatsappNumber: e.target.value,
                       }))
                     }
-                    placeholder="8801700000000"
+                    placeholder="8801XXXXXXXXX"
                     className="w-full px-3.5 py-2 text-sm font-mono-tabular bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
                   />
                 </div>

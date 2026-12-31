@@ -148,9 +148,18 @@ export async function onRequestPost(context) {
     const [userSnap, gatewayConfig, generalSettings, rtdbGames] =
       await Promise.all([
         fb.fsGetDoc('users', authUser.uid),
-        fb.rtdbGet('settings/automatedGateways').catch(() => null),
-        fb.rtdbGet('settings/general').catch(() => null),
-        fb.rtdbGet('games').catch(() => null),
+        fb.rtdbGet('settings/automatedGateways').catch((err) => {
+        console.error('[create] read settings/automatedGateways failed:', err.message);
+        return null;
+      }),
+        fb.rtdbGet('settings/general').catch((err) => {
+        console.error('[create] read settings/general failed:', err.message);
+        return null;
+      }),
+        fb.rtdbGet('games').catch((err) => {
+        console.error('[create] read games failed:', err.message);
+        return null;
+      }),
       ]);
 
     if (userSnap.exists && userSnap.data?.isBanned === true) {

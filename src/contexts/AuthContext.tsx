@@ -1,3 +1,4 @@
+import { logError } from '../utils/logError';
 import {
   createContext,
   useCallback,
@@ -54,7 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       delete inFlightCheckRef.current[uid];
       adminCacheRef.current[uid] = allowed;
       return allowed;
-    } catch {
+    } catch (err) {
+      logError('admin status check', err);
       delete inFlightCheckRef.current[uid];
       adminCacheRef.current[uid] = false;
       return false;

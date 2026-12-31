@@ -1,3 +1,5 @@
+import { isPublicFeedItem } from './utils/feedVisibility';
+import { logError } from './utils/logError';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import {
@@ -12,8 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import { AdminLoginView } from './components/admin/AdminLoginView';
-import { AdminPanel } from './components/admin/AdminPanel';
+import { AdminLoginView, AdminPanel } from './components/admin/lazyAdmin';
 import { AuthModal } from './components/AuthModal';
 import { CartView } from './components/CartView';
 import { CheckoutView } from './components/CheckoutView';
@@ -655,8 +656,15 @@ export default function App() {
       fetchUserDeposits(user.uid),
       fetchUserTickets(user.uid),
       fetchUserRefundRequests(user.uid),
-      fetchUserCart(user.uid).catch(() => null),
-      fetchUserCouponUsages(user.uid).catch(() => []),
+      fetchUserCart(user.uid).catch((err) => {
+        logError('load cart', err);
+        showStoreToast('error', 'Could not load your saved cart. Please refresh.');
+        return null;
+      }),
+      fetchUserCouponUsages(user.uid).catch((err) => {
+        logError('load coupon usage', err);
+        return [];
+      }),
     ])
       .then(
         ([
@@ -1062,7 +1070,7 @@ export default function App() {
     newWalletBalance?: number
   ) => {
     setOrders((prev) => [order, ...prev]);
-    setFeedItems((prev) => selectLatestFeedItems([feedItem, ...prev], 10));
+    setFeedItems((prev) => selectLatestFeedItems([feedItem, ...prev].filter(isPublicFeedItem), 10));
     if (typeof newWalletBalance === 'number') {
       setWalletBalance(newWalletBalance);
       setUserProfile((prev) => ({ ...prev, walletBalance: newWalletBalance }));
@@ -1080,7 +1088,7 @@ export default function App() {
     billing?: BillingDetails
   ) => {
     setOrders((prev) => [...newOrders, ...prev]);
-    setFeedItems((prev) => selectLatestFeedItems([...newFeedItems, ...prev], 10));
+    setFeedItems((prev) => selectLatestFeedItems([...newFeedItems, ...prev].filter(isPublicFeedItem), 10));
     if (typeof newWalletBalance === 'number') {
       setWalletBalance(newWalletBalance);
       setUserProfile((prev) => ({ ...prev, walletBalance: newWalletBalance }));
@@ -1091,7 +1099,10 @@ export default function App() {
     if (user) {
       void fetchUserCouponUsages(user.uid)
         .then((nextUsages) => setUserCouponUsages(nextUsages))
-        .catch(() => {});
+        .catch((err) => {
+                      logError('refresh account data', err);
+                      showStoreToast('error', 'Could not refresh your account. Please reload the page.');
+                    });
     }
     try {
       window.sessionStorage.removeItem('jolditopup_checkout_billing');
@@ -1825,10 +1836,16 @@ export default function App() {
                       setUserProfile(profile);
                       setWalletBalance(profile.walletBalance);
                     })
-                    .catch(() => {});
+                    .catch((err) => {
+                      logError('refresh account data', err);
+                      showStoreToast('error', 'Could not refresh your account. Please reload the page.');
+                    });
                   void fetchUserDeposits(user.uid)
                     .then((next) => setDeposits(next))
-                    .catch(() => {});
+                    .catch((err) => {
+                      logError('refresh account data', err);
+                      showStoreToast('error', 'Could not refresh your account. Please reload the page.');
+                    });
                 }
                 showStoreToast('success', 'Payment verified! Your wallet has been credited.');
                 return;
@@ -1837,10 +1854,16 @@ export default function App() {
               if (user) {
                 void fetchUserOrders(user.uid)
                   .then((nextOrders) => setOrders(nextOrders))
-                  .catch(() => {});
+                  .catch((err) => {
+                      logError('refresh account data', err);
+                      showStoreToast('error', 'Could not refresh your account. Please reload the page.');
+                    });
                 void fetchUserCouponUsages(user.uid)
                   .then((nextUsages) => setUserCouponUsages(nextUsages))
-                  .catch(() => {});
+                  .catch((err) => {
+                      logError('refresh account data', err);
+                      showStoreToast('error', 'Could not refresh your account. Please reload the page.');
+                    });
               }
               showStoreToast(
                 'success',

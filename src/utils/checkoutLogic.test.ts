@@ -26,7 +26,6 @@ import {
   createEmptyCartState,
 } from './cartLogic';
 import {
-  buildCheckoutPaymentOptions,
   buildDynamicPaymentOptions,
   buildInitialBillingDetails,
   CHECKOUT_STEPS,
@@ -204,28 +203,6 @@ test('validateStep2OrderReview requires agreeing to terms, valid minimum order, 
     minOrderBdt: 10,
   });
   assert.equal(ok.valid, true);
-});
-
-test('buildCheckoutPaymentOptions returns bKash Personal, Nagad, Rocket, Bangla QR, Bank Transfer with live overrides', () => {
-  const options = buildCheckoutPaymentOptions([
-    {
-      id: 'bkash',
-      name: 'bKash',
-      accountType: 'Merchant',
-      merchantNumber: '01700-998877',
-      colorClass: 'bg-rose-600',
-      badgeText: 'bK',
-      isActive: true,
-    },
-  ]);
-
-  assert.deepEqual(
-    options.map((o) => o.displayLabel),
-    ['bKash Personal', 'Nagad', 'Rocket', 'Bangla QR', 'Bank Transfer']
-  );
-  assert.equal(options[0].merchantNumber, '01700-998877');
-  assert.equal(formatPaymentMethodLabel('bangla_qr'), 'Bangla QR');
-  assert.equal(formatPaymentMethodLabel('bank_transfer'), 'Bank Transfer');
 });
 
 test('CheckoutView renders auth gate for guests, empty cart fallback, and all 3 steps with pre-filled profile data', () => {

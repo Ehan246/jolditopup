@@ -188,7 +188,7 @@ export const DEFAULT_FOOTER_SETTINGS: FooterSettings = {
 };
 
 export const DEFAULT_SUPPORT_SETTINGS: SupportSettings = {
-  whatsappNumber: '8801700000000',
+  whatsappNumber: '',
   whatsappHours: '9:00 AM – 12:00 AM',
   telegramUrl: 'https://t.me/jolditopup',
   supportEmail: 'service@jolditopup.com',
@@ -228,7 +228,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {
   orderErrorMessage:
     'অর্ডার সম্পন্ন করা যায়নি। অনুগ্রহ করে Player ID ও পেমেন্ট তথ্য যাচাই করুন।',
   facebookUrl: 'https://facebook.com/jolditopup',
-  whatsappNumber: '8801700000000',
+  whatsappNumber: '',
   telegramUrl: 'https://t.me/jolditopup',
   minOrderAmountBdt: 5,
   minWalletDepositBdt: 10,

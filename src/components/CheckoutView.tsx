@@ -1,3 +1,4 @@
+import { logError } from '../utils/logError';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -882,9 +883,7 @@ export function CheckoutView({
           Boolean(profile.isBanned)
         )
           .then((updatedProfile) => onProfileUpdated(updatedProfile))
-          .catch(() => {
-            // Non-blocking profile sync after successful checkout
-          });
+          .catch((err) => logError('profile sync after checkout', err));
       }
 
       setConfirmedOrders(result.orders);

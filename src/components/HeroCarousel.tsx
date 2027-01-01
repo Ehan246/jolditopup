@@ -370,7 +370,7 @@ export function HeroCarousel({
       {slides.length > 1 && (
         <div
           aria-label="Banner slide navigation"
-          className="mt-2.5 flex sm:hidden items-center justify-center gap-1.5"
+          className="mt-1.5 flex sm:hidden items-center justify-center gap-1.5"
         >
           {slides.map((slide, idx) => {
             const isActive = idx === safeIndex;

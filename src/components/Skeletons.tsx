@@ -199,10 +199,10 @@ export function StorefrontLoadingSkeleton() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-5 sm:space-y-8">
+      <main className="flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-2 sm:space-y-8">
         <SkeletonBanner />
 
-        <div className="px-1 sm:px-0 space-y-8">
+        <div className="px-1 sm:px-0 space-y-6 sm:space-y-8">
         {/* Filter & Search bar skeleton */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-hidden">

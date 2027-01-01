@@ -1428,7 +1428,7 @@ export default function App() {
           isFullBleedAdminAuthGate
             ? 'relative z-10 flex-1 w-full flex items-center justify-center px-4 py-8 sm:py-12'
             : activeView === 'home'
-              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-5 sm:space-y-8'
+              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-2 sm:space-y-8'
               : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
         }
       >
@@ -1454,14 +1454,14 @@ export default function App() {
               onScrollToGames={scrollToGames}
             />
 
-            <div className="px-1 sm:px-0 space-y-8">
+            <div className="px-1 sm:px-0 space-y-6 sm:space-y-8">
             {/* Search & Category Filter Bar */}
             <section
               id="games-catalog"
               aria-label="Product categories and search"
-              className="space-y-4 scroll-mt-20"
+              className="space-y-3 sm:space-y-4 scroll-mt-20"
             >
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
                 {categoriesLoading ? (
                   <SkeletonCategoryBar />
                 ) : (

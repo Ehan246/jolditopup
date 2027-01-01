@@ -59,7 +59,7 @@ export function HeroCarousel({
     const emptyCta = general?.heroCtaLabel?.trim() || 'Order Top-Up';
 
     return (
-      <div className="hero-banner-glow-frame">
+      <div className="hero-banner-glow-frame overflow-hidden w-full max-w-full">
         <section
           aria-label="Storefront welcome"
           className="rounded-[14px] bg-[var(--card-bg-dark)] border border-transparent glass-card-dark px-6 sm:px-10 py-10 text-white"
@@ -133,26 +133,38 @@ export function HeroCarousel({
     const isExternal = isExternalHttpUrl(resolvedLink);
 
     const hasSlideImage = Boolean(slide.imageUrl && slide.imageUrl.trim());
-    const mediaImageClass = hasOverlayText
-      ? 'w-full h-full object-contain sm:object-cover object-center block'
-      : 'w-full h-auto max-h-[340px] object-contain object-center sm:h-full sm:max-h-none sm:object-cover block';
+    const mediaImageClass =
+      'relative z-[1] w-full h-auto max-h-none object-contain object-center [mask-image:linear-gradient(to_bottom,transparent_0%,black_3%,black_97%,transparent_100%)] sm:[mask-image:none] sm:h-full sm:max-h-none sm:object-cover block';
 
     const mediaLayer = (
       <>
         {hasSlideImage && !imgFailed ? (
-          <img
-            src={slide.imageUrl}
-            alt={effectiveTitle || 'Promotional banner'}
-            referrerPolicy="no-referrer"
-            onLoad={() => swiperRef.current?.updateAutoHeight()}
-            onError={() =>
-              setFailedImages((prev) => ({
-                ...prev,
-                [imgKey]: true,
-              }))
-            }
-            className={mediaImageClass}
-          />
+          <>
+            <img
+              src={slide.imageUrl}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="sm:hidden absolute inset-0 w-full h-full object-cover scale-125 blur-2xl brightness-75 saturate-150 pointer-events-none select-none"
+            />
+            <div
+              aria-hidden="true"
+              className="sm:hidden absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/55 pointer-events-none"
+            />
+            <img
+              src={slide.imageUrl}
+              alt={effectiveTitle || 'Promotional banner'}
+              referrerPolicy="no-referrer"
+              onLoad={() => swiperRef.current?.updateAutoHeight()}
+              onError={() =>
+                setFailedImages((prev) => ({
+                  ...prev,
+                  [imgKey]: true,
+                }))
+              }
+              className={mediaImageClass}
+            />
+          </>
         ) : hasSlideImage && imgFailed ? (
           <div
             aria-hidden="true"
@@ -180,8 +192,8 @@ export function HeroCarousel({
       <div
         className={
           hasOverlayText
-            ? 'relative w-full aspect-[16/9] min-h-[190px] sm:aspect-auto sm:min-h-0 sm:h-[310px] lg:h-[360px] flex items-center overflow-hidden bg-slate-900'
-            : 'relative w-full sm:h-[310px] lg:h-[360px] flex items-center justify-center overflow-hidden bg-slate-950'
+            ? 'relative w-full max-w-full min-h-[190px] sm:min-h-0 sm:h-[310px] lg:h-[360px] grid sm:flex sm:items-center overflow-hidden bg-slate-900'
+            : 'relative w-full max-w-full min-h-[190px] sm:min-h-0 sm:h-[310px] lg:h-[360px] flex items-center justify-center overflow-hidden bg-slate-950'
         }
       >
         {!hasOverlayText && resolvedLink ? (
@@ -191,7 +203,7 @@ export function HeroCarousel({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open promotional banner link"
-              className="flex w-full h-full items-center justify-center overflow-hidden"
+              className="relative flex w-full min-h-[190px] sm:min-h-0 sm:h-full items-center justify-center overflow-hidden"
             >
               {mediaLayer}
             </a>
@@ -200,19 +212,23 @@ export function HeroCarousel({
               type="button"
               onClick={() => handleInternalRedirect(resolvedLink)}
               aria-label="Open promotional banner destination"
-              className="flex w-full h-full items-center justify-center overflow-hidden cursor-pointer text-left"
+              className="relative flex w-full min-h-[190px] sm:min-h-0 sm:h-full items-center justify-center overflow-hidden cursor-pointer text-left"
             >
               {mediaLayer}
             </button>
           )
         ) : !hasOverlayText ? (
-          <div className="flex w-full h-full items-center justify-center overflow-hidden">{mediaLayer}</div>
+          <div className="relative flex w-full min-h-[190px] sm:min-h-0 sm:h-full items-center justify-center overflow-hidden">
+            {mediaLayer}
+          </div>
         ) : (
-          <div className="absolute inset-0 w-full h-full overflow-hidden">{mediaLayer}</div>
+          <div className="col-start-1 row-start-1 relative flex items-center justify-center w-full min-h-[190px] sm:min-h-0 sm:block sm:absolute sm:inset-0 sm:h-full overflow-hidden">
+            {mediaLayer}
+          </div>
         )}
 
         {hasOverlayText && (
-          <div className="relative z-10 flex flex-col justify-center px-6 sm:px-16 lg:px-20 pb-8 sm:pb-0 max-w-2xl">
+          <div className="col-start-1 row-start-1 relative z-10 flex flex-col justify-center px-5 py-4 sm:px-16 lg:px-20 sm:py-0 max-w-2xl">
             {slide.eyebrow && (
               <p className="text-xs sm:text-sm font-medium text-[var(--primary-accent-light)] tracking-wide">
                 {slide.eyebrow}
@@ -265,7 +281,7 @@ export function HeroCarousel({
   const swiperKey = slides.map((s) => `${s.id}:${s.imageUrl}`).join('|');
 
   return (
-    <div className="hero-banner-glow-frame">
+    <div className="hero-banner-glow-frame overflow-hidden w-full max-w-full">
       <section
         aria-label="Featured promotions"
         className="relative w-full max-w-full rounded-[14px] overflow-hidden bg-[var(--card-bg-dark)]"
@@ -275,6 +291,14 @@ export function HeroCarousel({
         onSwiper={(swiper) => {
           swiperRef.current = swiper;
         }}
+        onSlideChange={(swiper) => {
+          swiper.updateAutoHeight();
+        }}
+        onResize={(swiper) => {
+          swiper.updateAutoHeight();
+        }}
+        observer={true}
+        observeParents={true}
         modules={[Autoplay, Navigation, Pagination, A11y]}
         slidesPerView={1}
         spaceBetween={0}

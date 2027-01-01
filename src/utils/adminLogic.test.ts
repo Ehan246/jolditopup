@@ -3170,7 +3170,12 @@ test('HeroCarousel renders uncropped object-contain mobile banner fit and AdminD
     })
   );
 
-  assert.match(bannerOnlyHtml, /w-full h-auto max-h-\[340px\] object-contain object-center sm:h-full sm:max-h-none sm:object-cover/);
+  assert.match(bannerOnlyHtml, /hero-banner-glow-frame overflow-hidden w-full max-w-full/);
+  assert.match(bannerOnlyHtml, /min-h-\[190px\] sm:min-h-0 sm:h-\[310px\]/);
+  assert.match(bannerOnlyHtml, /w-full h-auto max-h-none object-contain object-center/);
+  assert.match(bannerOnlyHtml, /sm:h-full sm:max-h-none sm:object-cover/);
+  assert.match(bannerOnlyHtml, /blur-2xl/);
+  assert.doesNotMatch(bannerOnlyHtml, /max-h-\[340px\]/);
   assert.doesNotMatch(bannerOnlyHtml, /relative w-full aspect-\[16\/9\] sm:aspect-auto/);
 
   const overlayBannerHtml = renderToStaticMarkup(
@@ -3192,8 +3197,10 @@ test('HeroCarousel renders uncropped object-contain mobile banner fit and AdminD
     })
   );
 
-  assert.match(overlayBannerHtml, /aspect-\[16\/9\]/);
-  assert.match(overlayBannerHtml, /w-full h-full object-contain sm:object-cover object-center/);
+  assert.doesNotMatch(overlayBannerHtml, /relative w-full aspect-\[16\/9\] min-h-\[190px\]/);
+  assert.match(overlayBannerHtml, /min-h-\[190px\] sm:min-h-0 sm:h-\[310px\]/);
+  assert.match(overlayBannerHtml, /w-full h-auto max-h-none object-contain object-center/);
+  assert.match(overlayBannerHtml, /sm:h-full sm:max-h-none sm:object-cover/);
 
   const dangerHtml = renderToStaticMarkup(
     React.createElement(AdminDangerZoneSection, {

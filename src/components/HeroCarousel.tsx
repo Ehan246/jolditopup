@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, ImageOff } from 'lucide-react';
 import { A11y, Autoplay, Navigation, Pagination } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -18,6 +18,13 @@ function isExternalHttpUrl(url?: string): boolean {
   return Boolean(url && /^https?:\/\//i.test(url.trim()));
 }
 
+function clampMobileAspect(naturalWidth: number, naturalHeight: number): number | null {
+  if (!naturalWidth || !naturalHeight) return null;
+  const ratio = naturalWidth / naturalHeight;
+  if (!Number.isFinite(ratio) || ratio <= 0) return null;
+  return Math.min(3.4, Math.max(1.6, Number(ratio.toFixed(4))));
+}
+
 export function HeroCarousel({
   slides,
   general,
@@ -27,6 +34,8 @@ export function HeroCarousel({
   onScrollToGames,
 }: HeroCarouselProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [slideAspects, setSlideAspects] = useState<Record<string, number>>({});
+  const [activeIndex, setActiveIndex] = useState(0);
 
   if (loading) {
     return <SkeletonBanner />;
@@ -57,10 +66,10 @@ export function HeroCarousel({
     const emptyCta = general?.heroCtaLabel?.trim() || 'Order Top-Up';
 
     return (
-      <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-none sm:rounded-2xl overflow-hidden">
+      <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-2xl overflow-visible">
         <section
           aria-label="Storefront welcome"
-          className="w-full mx-0 rounded-none sm:rounded-[14px] bg-[var(--card-bg-dark)] border border-transparent glass-card-dark px-6 sm:px-10 py-10 text-white"
+          className="w-full mx-0 rounded-[13px] overflow-hidden bg-[var(--card-bg-dark)] border border-transparent glass-card-dark px-6 sm:px-10 py-10 text-white"
         >
           <p className="text-xs font-medium text-[var(--primary-accent-light)]">২৪/৭ অর্ডার · bKash / Nagad / Rocket / Upay</p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
@@ -112,6 +121,13 @@ export function HeroCarousel({
     onSelectProduct(target);
   };
 
+  const recordNaturalAspect = (imgKey: string, img: HTMLImageElement | null) => {
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return;
+    const ratio = clampMobileAspect(img.naturalWidth, img.naturalHeight);
+    if (!ratio) return;
+    setSlideAspects((prev) => (prev[imgKey] === ratio ? prev : { ...prev, [imgKey]: ratio }));
+  };
+
   const renderSlideContent = (slide: HeroSlide, index: number) => {
     const imgKey = `${slide.id}::${slide.imageUrl}`;
     const imgFailed = Boolean(failedImages[imgKey]);
@@ -137,9 +153,11 @@ export function HeroCarousel({
       <>
         {hasSlideImage && !imgFailed ? (
           <img
+            ref={(el) => recordNaturalAspect(imgKey, el)}
             src={slide.imageUrl}
             alt={effectiveTitle || 'Promotional banner'}
             referrerPolicy="no-referrer"
+            onLoad={(e) => recordNaturalAspect(imgKey, e.currentTarget)}
             onError={() =>
               setFailedImages((prev) => ({
                 ...prev,
@@ -261,16 +279,36 @@ export function HeroCarousel({
     );
   };
 
+  const safeIndex = activeIndex % slides.length;
+  const activeSlide = slides[safeIndex];
+  const activeImgKey = `${activeSlide.id}::${activeSlide.imageUrl}`;
+  const activeHasOverlayText = Boolean(
+    (safeIndex === 0 ? general?.heroTitle?.trim() || activeSlide.title : activeSlide.title) ||
+      activeSlide.eyebrow ||
+      (safeIndex === 0
+        ? general?.heroSubtitle?.trim() || activeSlide.subtitle
+        : activeSlide.subtitle)
+  );
+  const mobileAspect = slideAspects[activeImgKey] ?? 3.2;
+  const stageStyle = {
+    '--hero-mobile-aspect': String(mobileAspect),
+  } as CSSProperties;
+
   const swiperKey = slides.map((s) => `${s.id}:${s.imageUrl}`).join('|');
 
   return (
-    <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-none sm:rounded-2xl overflow-hidden">
+    <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-2xl overflow-visible">
       <section
         aria-label="Featured promotions"
-        className="relative w-full max-w-full mx-0 rounded-none sm:rounded-[14px] overflow-hidden bg-[var(--card-bg-dark)] h-[180px] sm:h-[280px] md:h-[340px] lg:h-[400px]"
+        style={stageStyle}
+        className={`hero-carousel-stage relative w-full max-w-full mx-0 rounded-[13px] overflow-hidden bg-[var(--card-bg-dark)] ${
+          activeHasOverlayText ? 'min-h-[190px] sm:min-h-0' : ''
+        }`}
       >
         <Swiper
           key={swiperKey}
+          onSlideChange={(swiper) => setActiveIndex(swiper.realIndex ?? 0)}
+          onResize={(swiper) => swiper.update()}
           observer={true}
           observeParents={true}
           modules={[Autoplay, Navigation, Pagination, A11y]}

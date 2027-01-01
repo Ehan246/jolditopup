@@ -1428,7 +1428,7 @@ export default function App() {
           isFullBleedAdminAuthGate
             ? 'relative z-10 flex-1 w-full flex items-center justify-center px-4 py-8 sm:py-12'
             : activeView === 'home'
-              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-0 sm:px-6 pt-0 pb-6 sm:py-8 space-y-6 sm:space-y-8'
+              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-0 sm:px-6 pt-2.5 pb-6 sm:py-8 space-y-6 sm:space-y-8'
               : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
         }
       >

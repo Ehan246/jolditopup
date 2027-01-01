@@ -417,7 +417,7 @@ html[data-glass="on"] .glass-navbar-dark {
   }
 }
 
-@property --banner-border-angle {
+@property --angle {
   syntax: '<angle>';
   initial-value: 0deg;
   inherits: false;
@@ -425,7 +425,7 @@ html[data-glass="on"] .glass-navbar-dark {
 
 @keyframes hero-banner-border-rotate {
   to {
-    --banner-border-angle: 360deg;
+    --angle: 360deg;
   }
 }
 
@@ -434,42 +434,34 @@ html[data-glass="on"] .glass-navbar-dark {
   width: 100%;
   max-width: 100%;
   margin: 0;
-  overflow: hidden;
-  padding: 0;
-  border-radius: 0;
+  overflow: visible;
+  padding: 3px;
+  border-radius: 1rem;
   /* Static gradient fallback for browsers without @property / conic-gradient support */
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--primary-color) 72%, transparent),
-    color-mix(in srgb, var(--primary-accent-light) 58%, transparent),
-    color-mix(in srgb, var(--primary-color) 20%, transparent),
-    color-mix(in srgb, var(--primary-accent-light) 62%, transparent)
+    color-mix(in srgb, var(--primary-color) 85%, transparent),
+    color-mix(in srgb, var(--primary-accent-light, #b694ec) 75%, transparent),
+    color-mix(in srgb, var(--primary-color) 28%, #38bdf8),
+    color-mix(in srgb, var(--primary-accent-light, #b694ec) 80%, transparent)
   );
   box-shadow:
-    0 0 22px -6px color-mix(in srgb, var(--primary-color) 42%, transparent),
-    0 0 40px -18px color-mix(in srgb, var(--primary-accent-light) 30%, transparent);
-  contain: layout style;
-}
-
-@media (min-width: 640px) {
-  .hero-banner-glow-frame {
-    padding: 2px;
-    border-radius: 1rem;
-  }
+    0 0 24px -4px color-mix(in srgb, var(--primary-color) 62%, transparent),
+    0 0 46px -12px color-mix(in srgb, var(--primary-accent-light, var(--primary-color)) 45%, transparent);
 }
 
 @supports (background: conic-gradient(from 0deg, red, blue)) {
   .hero-banner-glow-frame {
     background: conic-gradient(
-      from var(--banner-border-angle, 0deg),
-      color-mix(in srgb, var(--primary-color) 16%, transparent) 0deg,
-      color-mix(in srgb, var(--primary-color) 68%, transparent) 55deg,
-      var(--primary-accent-light, #b694ec) 90deg,
-      color-mix(in srgb, var(--primary-accent-light) 40%, #38bdf8) 120deg,
-      color-mix(in srgb, var(--primary-color) 14%, transparent) 180deg,
-      color-mix(in srgb, var(--primary-color) 55%, transparent) 245deg,
-      var(--primary-accent-light, #b694ec) 280deg,
-      color-mix(in srgb, var(--primary-color) 16%, transparent) 360deg
+      from var(--angle, 0deg),
+      color-mix(in srgb, var(--primary-color) 24%, transparent) 0deg,
+      color-mix(in srgb, var(--primary-color) 88%, transparent) 55deg,
+      var(--primary-accent-light, #b694ec) 95deg,
+      color-mix(in srgb, var(--primary-accent-light, #b694ec) 48%, #38bdf8) 130deg,
+      color-mix(in srgb, var(--primary-color) 20%, transparent) 185deg,
+      color-mix(in srgb, var(--primary-color) 76%, transparent) 245deg,
+      var(--primary-accent-light, #b694ec) 285deg,
+      color-mix(in srgb, var(--primary-color) 24%, transparent) 360deg
     );
     animation: hero-banner-border-rotate 8s linear infinite;
   }
@@ -481,7 +473,38 @@ html[data-glass="on"] .glass-navbar-dark {
   }
 }
 
-.hero-swiper,
+.hero-carousel-stage {
+  aspect-ratio: var(--hero-mobile-aspect, 16 / 5);
+}
+
+@media (min-width: 640px) {
+  .hero-carousel-stage {
+    aspect-ratio: auto;
+    height: 280px;
+  }
+}
+
+@media (min-width: 768px) {
+  .hero-carousel-stage {
+    height: 340px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-carousel-stage {
+    height: 400px;
+  }
+}
+
+.hero-swiper {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+}
+
 .hero-swiper .swiper-wrapper,
 .hero-swiper .swiper-slide {
   width: 100%;
@@ -491,35 +514,53 @@ html[data-glass="on"] .glass-navbar-dark {
 }
 
 .hero-swiper .swiper-pagination {
-  bottom: 10px !important;
-  left: 16px !important;
+  bottom: 6px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
   width: auto !important;
   z-index: 20 !important;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 
 @media (min-width: 640px) {
   .hero-swiper .swiper-pagination {
     bottom: 14px !important;
-    left: 40px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
   }
 }
 
 .hero-swiper .swiper-pagination-bullet {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
   opacity: 1;
   margin: 0 !important;
   transition: width 0.2s ease, background-color 0.2s ease;
 }
 
+@media (min-width: 640px) {
+  .hero-swiper .swiper-pagination-bullet {
+    width: 8px;
+    height: 8px;
+  }
+}
+
 .hero-swiper .swiper-pagination-bullet-active {
-  width: 28px;
+  width: 24px;
   background: var(--primary-accent-light, var(--primary-color));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary-color) 75%, transparent);
+}
+
+@media (min-width: 640px) {
+  .hero-swiper .swiper-pagination-bullet-active {
+    width: 28px;
+  }
 }
 
 @keyframes joldi-marquee {

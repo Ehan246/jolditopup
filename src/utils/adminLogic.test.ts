@@ -3170,8 +3170,8 @@ test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit acros
     })
   );
 
-  assert.match(bannerOnlyHtml, /hero-banner-glow-frame w-full max-w-full mx-0 rounded-none sm:rounded-2xl overflow-hidden/);
-  assert.match(bannerOnlyHtml, /h-\[180px\] sm:h-\[280px\] md:h-\[340px\] lg:h-\[400px\]/);
+  assert.match(bannerOnlyHtml, /hero-banner-glow-frame w-full max-w-full mx-0 rounded-2xl overflow-visible/);
+  assert.match(bannerOnlyHtml, /hero-carousel-stage relative w-full max-w-full mx-0 rounded-\[13px\] overflow-hidden/);
   assert.match(bannerOnlyHtml, /w-full h-full object-cover object-center block/);
   assert.doesNotMatch(bannerOnlyHtml, /object-contain/);
   assert.doesNotMatch(bannerOnlyHtml, /blur-2xl/);
@@ -3195,7 +3195,8 @@ test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit acros
     })
   );
 
-  assert.match(overlayBannerHtml, /h-\[180px\] sm:h-\[280px\] md:h-\[340px\] lg:h-\[400px\]/);
+  assert.match(overlayBannerHtml, /hero-carousel-stage/);
+  assert.match(overlayBannerHtml, /min-h-\[190px\] sm:min-h-0/);
   assert.match(overlayBannerHtml, /w-full h-full object-cover object-center block/);
   assert.doesNotMatch(overlayBannerHtml, /object-contain/);
 

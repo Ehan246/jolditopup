@@ -7,7 +7,7 @@ export function SkeletonBanner({ className = '' }: SkeletonBannerProps) {
     <section
       aria-label="Loading featured promotions"
       aria-busy="true"
-      className={`relative rounded-2xl overflow-hidden bg-[var(--card-bg-dark)] border theme-skeleton-border glass-card-dark h-[250px] sm:h-[310px] lg:h-[360px] px-6 sm:px-16 lg:px-20 flex flex-col justify-center ${className}`}
+      className={`relative rounded-none sm:rounded-2xl overflow-hidden bg-[var(--card-bg-dark)] border theme-skeleton-border glass-card-dark h-[180px] sm:h-[280px] md:h-[340px] lg:h-[400px] px-6 sm:px-16 lg:px-20 flex flex-col justify-center ${className}`}
     >
       <div className="max-w-xl space-y-3.5">
         <div className="h-3.5 w-36 rounded theme-skeleton animate-pulse motion-reduce:animate-none" />

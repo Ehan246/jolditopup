@@ -433,9 +433,10 @@ html[data-glass="on"] .glass-navbar-dark {
   position: relative;
   width: 100%;
   max-width: 100%;
+  margin: 0;
   overflow: hidden;
-  padding: 2px;
-  border-radius: 1rem;
+  padding: 0;
+  border-radius: 0;
   /* Static gradient fallback for browsers without @property / conic-gradient support */
   background: linear-gradient(
     135deg,
@@ -448,6 +449,13 @@ html[data-glass="on"] .glass-navbar-dark {
     0 0 22px -6px color-mix(in srgb, var(--primary-color) 42%, transparent),
     0 0 40px -18px color-mix(in srgb, var(--primary-accent-light) 30%, transparent);
   contain: layout style;
+}
+
+@media (min-width: 640px) {
+  .hero-banner-glow-frame {
+    padding: 2px;
+    border-radius: 1rem;
+  }
 }
 
 @supports (background: conic-gradient(from 0deg, red, blue)) {
@@ -473,10 +481,20 @@ html[data-glass="on"] .glass-navbar-dark {
   }
 }
 
+.hero-swiper,
+.hero-swiper .swiper-wrapper,
+.hero-swiper .swiper-slide {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+}
+
 .hero-swiper .swiper-pagination {
-  bottom: 8px !important;
+  bottom: 10px !important;
   left: 16px !important;
   width: auto !important;
+  z-index: 20 !important;
   display: flex;
   align-items: center;
   gap: 6px;

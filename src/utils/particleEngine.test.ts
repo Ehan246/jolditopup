@@ -1,17 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   PARTICLE_PALETTE,
-  TRAIL_PALETTE,
   computeResponsiveParticleConfig,
   createParticles,
-  emitTrailSparks,
   findParticleConnections,
   resizeParticlesToViewport,
   stepParticles,
-  stepTrailSparks,
   type PointerState,
-  type TrailSpark,
 } from './particleEngine';
 
 test('computeResponsiveParticleConfig scales smoothly for mobile, tablet, desktop, and reduced motion', () => {
@@ -24,12 +22,10 @@ test('computeResponsiveParticleConfig scales smoothly for mobile, tablet, deskto
   assert.ok(tablet.count >= 46 && tablet.count <= 68);
   assert.ok(desktop.count >= 66 && desktop.count <= 98);
   assert.ok(mobile.count < desktop.count);
-  assert.ok(mobile.maxTrailCount > 0 && desktop.maxTrailCount > mobile.maxTrailCount);
 
   assert.equal(reduced.reducedMotion, true);
   assert.equal(reduced.interactionRadius, 0);
   assert.equal(reduced.maxSpeed, 0);
-  assert.equal(reduced.maxTrailCount, 0);
 });
 
 test('createParticles populates purple/blue particles inside viewport bounds', () => {
@@ -168,69 +164,18 @@ test('resizeParticlesToViewport wraps coordinates into resized viewport cleanly'
   }
 });
 
-test('emitTrailSparks spawns stardust bokeh along mouse/touch path and enforces maxCount', () => {
-  let seed = 0.15;
-  const rng = () => {
-    seed = (seed + 0.29) % 1;
-    return seed;
-  };
+test('CursorStardustOverlay is removed while ParticleBackground remains wired in App.tsx', () => {
+  const rootDir = path.resolve(import.meta.dirname, '..', '..');
+  const stardustPath = path.join(rootDir, 'src', 'components', 'CursorStardustOverlay.tsx');
+  const particleBgPath = path.join(rootDir, 'src', 'components', 'ParticleBackground.tsx');
+  const appPath = path.join(rootDir, 'src', 'App.tsx');
 
-  const sparks: TrailSpark[] = [];
-  const spawned = emitTrailSparks(sparks, 100, 200, 190, 240, {
-    maxCount: 18,
-    mode: 'touch',
-    rng,
-  });
+  assert.equal(fs.existsSync(stardustPath), false);
+  assert.equal(fs.existsSync(particleBgPath), true);
 
-  assert.ok(spawned >= 8 && spawned <= 12);
-  assert.equal(sparks.length, spawned);
-  for (const s of sparks) {
-    assert.ok(s.colorIndex >= 0 && s.colorIndex < TRAIL_PALETTE.length);
-    assert.ok(s.life > 0 && s.life === s.maxLife);
-  }
-
-  // Additional burst should respect maxCount cap
-  emitTrailSparks(sparks, 190, 240, 320, 310, {
-    burst: 16,
-    maxCount: 18,
-    mode: 'mouse',
-    rng,
-  });
-  assert.equal(sparks.length, 18);
+  const appSource = fs.readFileSync(appPath, 'utf8');
+  assert.equal(appSource.includes('CursorStardustOverlay'), false);
+  assert.equal(appSource.includes('<ParticleBackground />'), true);
 });
 
-test('stepTrailSparks moves sparks with scroll parallax and removes expired sparks', () => {
-  const sparks: TrailSpark[] = [
-    {
-      x: 200,
-      y: 300,
-      vx: 2,
-      vy: -1,
-      radius: 4,
-      life: 0.4,
-      maxLife: 0.8,
-      colorIndex: 0,
-      twinklePhase: 0,
-      isBokeh: true,
-    },
-    {
-      x: 150,
-      y: 250,
-      vx: 1,
-      vy: 1,
-      radius: 1.5,
-      life: 0.02,
-      maxLife: 0.5,
-      colorIndex: 1,
-      twinklePhase: 0,
-      isBokeh: false,
-    },
-  ];
-
-  stepTrailSparks(sparks, 0.04, 20);
-  assert.equal(sparks.length, 1);
-  assert.ok(sparks[0].x > 200);
-  assert.ok(sparks[0].y < 300);
-  assert.ok(sparks[0].life < 0.4);
-});
 

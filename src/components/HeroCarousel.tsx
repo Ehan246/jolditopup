@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, ImageOff } from 'lucide-react';
 import { A11y, Autoplay, Navigation, Pagination } from 'swiper/modules';
-import type { Swiper as SwiperInstance } from 'swiper';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import type { GeneralSettings, HeroSlide } from '../types/store';
 import { SkeletonBanner } from './Skeletons';
@@ -28,7 +27,6 @@ export function HeroCarousel({
   onScrollToGames,
 }: HeroCarouselProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const swiperRef = useRef<SwiperInstance | null>(null);
 
   if (loading) {
     return <SkeletonBanner />;
@@ -59,10 +57,10 @@ export function HeroCarousel({
     const emptyCta = general?.heroCtaLabel?.trim() || 'Order Top-Up';
 
     return (
-      <div className="hero-banner-glow-frame overflow-hidden w-full max-w-full">
+      <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-none sm:rounded-2xl overflow-hidden">
         <section
           aria-label="Storefront welcome"
-          className="rounded-[14px] bg-[var(--card-bg-dark)] border border-transparent glass-card-dark px-6 sm:px-10 py-10 text-white"
+          className="w-full mx-0 rounded-none sm:rounded-[14px] bg-[var(--card-bg-dark)] border border-transparent glass-card-dark px-6 sm:px-10 py-10 text-white"
         >
           <p className="text-xs font-medium text-[var(--primary-accent-light)]">২৪/৭ অর্ডার · bKash / Nagad / Rocket / Upay</p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
@@ -133,49 +131,34 @@ export function HeroCarousel({
     const isExternal = isExternalHttpUrl(resolvedLink);
 
     const hasSlideImage = Boolean(slide.imageUrl && slide.imageUrl.trim());
-    const mediaImageClass =
-      'relative z-[1] w-full h-auto max-h-none object-contain object-center [mask-image:linear-gradient(to_bottom,transparent_0%,black_3%,black_97%,transparent_100%)] sm:[mask-image:none] sm:h-full sm:max-h-none sm:object-cover block';
+    const mediaImageClass = 'w-full h-full object-cover object-center block';
 
     const mediaLayer = (
       <>
         {hasSlideImage && !imgFailed ? (
-          <>
-            <img
-              src={slide.imageUrl}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              className="sm:hidden absolute inset-0 w-full h-full object-cover scale-125 blur-2xl brightness-75 saturate-150 pointer-events-none select-none"
-            />
-            <div
-              aria-hidden="true"
-              className="sm:hidden absolute inset-0 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/55 pointer-events-none"
-            />
-            <img
-              src={slide.imageUrl}
-              alt={effectiveTitle || 'Promotional banner'}
-              referrerPolicy="no-referrer"
-              onLoad={() => swiperRef.current?.updateAutoHeight()}
-              onError={() =>
-                setFailedImages((prev) => ({
-                  ...prev,
-                  [imgKey]: true,
-                }))
-              }
-              className={mediaImageClass}
-            />
-          </>
+          <img
+            src={slide.imageUrl}
+            alt={effectiveTitle || 'Promotional banner'}
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedImages((prev) => ({
+                ...prev,
+                [imgKey]: true,
+              }))
+            }
+            className={mediaImageClass}
+          />
         ) : hasSlideImage && imgFailed ? (
           <div
             aria-hidden="true"
-            className="w-full aspect-[16/9] sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-900 via-[var(--primary-dark)] to-slate-900 flex items-center justify-center"
+            className="w-full h-full bg-gradient-to-br from-slate-900 via-[var(--primary-dark)] to-slate-900 flex items-center justify-center"
           >
             <ImageOff className="w-10 h-10 text-slate-600" />
           </div>
         ) : (
           <div
             aria-hidden="true"
-            className="w-full aspect-[16/9] sm:aspect-auto sm:h-full bg-gradient-to-br from-slate-950 via-[var(--primary-dark)] to-slate-900"
+            className="w-full h-full bg-gradient-to-br from-slate-950 via-[var(--primary-dark)] to-slate-900"
           />
         )}
 
@@ -192,8 +175,8 @@ export function HeroCarousel({
       <div
         className={
           hasOverlayText
-            ? 'relative w-full max-w-full min-h-[190px] sm:min-h-0 sm:h-[310px] lg:h-[360px] grid sm:flex sm:items-center overflow-hidden bg-slate-900'
-            : 'relative w-full max-w-full min-h-[190px] sm:min-h-0 sm:h-[310px] lg:h-[360px] flex items-center justify-center overflow-hidden bg-slate-950'
+            ? 'relative w-full h-full max-w-full flex items-center overflow-hidden bg-[var(--card-bg-dark)]'
+            : 'relative w-full h-full max-w-full overflow-hidden bg-[var(--card-bg-dark)]'
         }
       >
         {!hasOverlayText && resolvedLink ? (
@@ -203,7 +186,7 @@ export function HeroCarousel({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open promotional banner link"
-              className="relative flex w-full min-h-[190px] sm:min-h-0 sm:h-full items-center justify-center overflow-hidden"
+              className="block w-full h-full overflow-hidden"
             >
               {mediaLayer}
             </a>
@@ -212,23 +195,23 @@ export function HeroCarousel({
               type="button"
               onClick={() => handleInternalRedirect(resolvedLink)}
               aria-label="Open promotional banner destination"
-              className="relative flex w-full min-h-[190px] sm:min-h-0 sm:h-full items-center justify-center overflow-hidden cursor-pointer text-left"
+              className="block w-full h-full overflow-hidden cursor-pointer text-left"
             >
               {mediaLayer}
             </button>
           )
         ) : !hasOverlayText ? (
-          <div className="relative flex w-full min-h-[190px] sm:min-h-0 sm:h-full items-center justify-center overflow-hidden">
+          <div className="w-full h-full overflow-hidden">
             {mediaLayer}
           </div>
         ) : (
-          <div className="col-start-1 row-start-1 relative flex items-center justify-center w-full min-h-[190px] sm:min-h-0 sm:block sm:absolute sm:inset-0 sm:h-full overflow-hidden">
+          <div className="absolute inset-0 w-full h-full overflow-hidden">
             {mediaLayer}
           </div>
         )}
 
         {hasOverlayText && (
-          <div className="col-start-1 row-start-1 relative z-10 flex flex-col justify-center px-5 py-4 sm:px-16 lg:px-20 sm:py-0 max-w-2xl">
+          <div className="relative z-10 flex flex-col justify-center h-full px-5 py-3 sm:px-16 lg:px-20 sm:py-0 max-w-2xl">
             {slide.eyebrow && (
               <p className="text-xs sm:text-sm font-medium text-[var(--primary-accent-light)] tracking-wide">
                 {slide.eyebrow}
@@ -236,20 +219,20 @@ export function HeroCarousel({
             )}
             {effectiveTitle && (
               <h2
-                className="mt-1.5 font-display text-xl sm:text-4xl font-bold text-white tracking-tight leading-tight line-clamp-2"
+                className="mt-1 sm:mt-1.5 font-display text-lg sm:text-4xl font-bold text-white tracking-tight leading-tight line-clamp-2"
                 style={{ textWrap: 'balance' }}
               >
                 {effectiveTitle}
               </h2>
             )}
             {effectiveSubtitle && (
-              <p className="mt-2 sm:mt-3 text-xs sm:text-base text-slate-200 max-w-xl leading-relaxed line-clamp-2">
+              <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-slate-200 max-w-xl leading-relaxed line-clamp-2">
                 {effectiveSubtitle}
               </p>
             )}
 
             {resolvedLink && (
-              <div className="mt-4 sm:mt-5 flex items-center gap-3">
+              <div className="mt-3 sm:mt-5 flex items-center gap-3">
                 {isExternal ? (
                   <a
                     href={resolvedLink}
@@ -281,69 +264,62 @@ export function HeroCarousel({
   const swiperKey = slides.map((s) => `${s.id}:${s.imageUrl}`).join('|');
 
   return (
-    <div className="hero-banner-glow-frame overflow-hidden w-full max-w-full">
+    <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-none sm:rounded-2xl overflow-hidden">
       <section
         aria-label="Featured promotions"
-        className="relative w-full max-w-full rounded-[14px] overflow-hidden bg-[var(--card-bg-dark)]"
+        className="relative w-full max-w-full mx-0 rounded-none sm:rounded-[14px] overflow-hidden bg-[var(--card-bg-dark)] h-[180px] sm:h-[280px] md:h-[340px] lg:h-[400px]"
       >
-      <Swiper
-        key={swiperKey}
-        onSwiper={(swiper) => {
-          swiperRef.current = swiper;
-        }}
-        onSlideChange={(swiper) => {
-          swiper.updateAutoHeight();
-        }}
-        onResize={(swiper) => {
-          swiper.updateAutoHeight();
-        }}
-        observer={true}
-        observeParents={true}
-        modules={[Autoplay, Navigation, Pagination, A11y]}
-        slidesPerView={1}
-        spaceBetween={0}
-        autoHeight={true}
-        loop={slides.length > 1}
-        autoplay={
-          slides.length > 1
-            ? { delay: 6000, disableOnInteraction: false, pauseOnMouseEnter: true }
-            : false
-        }
-        navigation={
-          slides.length > 1
-            ? {
-                prevEl: '.hero-swiper-prev',
-                nextEl: '.hero-swiper-next',
-              }
-            : false
-        }
-        pagination={slides.length > 1 ? { clickable: true } : false}
-        className="hero-swiper w-full max-w-full overflow-hidden"
-      >
-        {slides.map((slide, idx) => (
-          <SwiperSlide key={slide.id}>{renderSlideContent(slide, idx)}</SwiperSlide>
-        ))}
-      </Swiper>
+        <Swiper
+          key={swiperKey}
+          observer={true}
+          observeParents={true}
+          modules={[Autoplay, Navigation, Pagination, A11y]}
+          slidesPerView={1}
+          spaceBetween={0}
+          autoHeight={false}
+          loop={slides.length > 1}
+          autoplay={
+            slides.length > 1
+              ? { delay: 6000, disableOnInteraction: false, pauseOnMouseEnter: true }
+              : false
+          }
+          navigation={
+            slides.length > 1
+              ? {
+                  prevEl: '.hero-swiper-prev',
+                  nextEl: '.hero-swiper-next',
+                }
+              : false
+          }
+          pagination={slides.length > 1 ? { clickable: true } : false}
+          className="hero-swiper w-full h-full max-w-full overflow-hidden"
+        >
+          {slides.map((slide, idx) => (
+            <SwiperSlide key={slide.id} className="w-full h-full">
+              {renderSlideContent(slide, idx)}
+            </SwiperSlide>
+          ))}
+        </Swiper>
 
-      {slides.length > 1 && (
-        <>
-          <button
-            type="button"
-            aria-label="Previous slide"
-            className="hero-swiper-prev hidden sm:flex absolute z-20 left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/85 text-white items-center justify-center transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
-          </button>
+        {slides.length > 1 && (
+          <>
+            <button
+              type="button"
+              aria-label="Previous slide"
+              className="hero-swiper-prev hidden sm:flex absolute z-20 left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/85 text-white items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+            </button>
 
-          <button
-            type="button"
-            aria-label="Next slide"
-            className="hero-swiper-next hidden sm:flex absolute z-20 right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/85 text-white items-center justify-center transition-colors cursor-pointer"
-          >
-            <ChevronRight className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </>
-      )}
+            <button
+              type="button"
+              aria-label="Next slide"
+              className="hero-swiper-next hidden sm:flex absolute z-20 right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900/85 text-white items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </>
+        )}
       </section>
     </div>
   );

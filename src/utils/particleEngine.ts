@@ -35,7 +35,6 @@ export interface ParticleConfig {
   interactionRadius: number;
   pointerConnectionDistance: number;
   maxSpeed: number;
-  maxTrailCount: number;
   reducedMotion: boolean;
 }
 
@@ -45,32 +44,12 @@ export interface ParticleConnection {
   alpha: number;
 }
 
-export interface TrailSpark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
-  life: number;
-  maxLife: number;
-  colorIndex: number;
-  twinklePhase: number;
-  isBokeh: boolean;
-}
-
 export const PARTICLE_PALETTE: readonly ParticleColorStop[] = [
   { core: '#c084fc', glow: 'rgba(168, 85, 247, 0.36)', rgb: '168, 85, 247' },
   { core: '#a78bfa', glow: 'rgba(139, 92, 246, 0.34)', rgb: '139, 92, 246' },
   { core: '#818cf8', glow: 'rgba(99, 102, 241, 0.34)', rgb: '99, 102, 241' },
   { core: '#60a5fa', glow: 'rgba(59, 130, 246, 0.34)', rgb: '59, 130, 246' },
   { core: '#38bdf8', glow: 'rgba(56, 189, 248, 0.34)', rgb: '56, 189, 248' },
-] as const;
-
-export const TRAIL_PALETTE: readonly { coreRgb: string; haloRgb: string }[] = [
-  { coreRgb: '255, 255, 255', haloRgb: '147, 197, 253' },
-  { coreRgb: '239, 246, 255', haloRgb: '125, 211, 252' },
-  { coreRgb: '245, 243, 255', haloRgb: '192, 132, 252' },
-  { coreRgb: '224, 242, 254', haloRgb: '165, 180, 252' },
 ] as const;
 
 export function computeResponsiveParticleConfig(
@@ -93,7 +72,6 @@ export function computeResponsiveParticleConfig(
       interactionRadius: 0,
       pointerConnectionDistance: 0,
       maxSpeed: 0,
-      maxTrailCount: 0,
       reducedMotion: true,
     };
   }
@@ -111,15 +89,12 @@ export function computeResponsiveParticleConfig(
     baseCount = Math.max(24, Math.round(baseCount * 0.72));
   }
 
-  const maxTrailCount = isLowCoreDevice ? 60 : isMobile ? 95 : isTablet ? 120 : 150;
-
   return {
     count: baseCount,
     connectionDistance: isMobile ? 105 : isTablet ? 124 : 138,
     interactionRadius: isMobile ? 135 : isTablet ? 155 : 175,
     pointerConnectionDistance: isMobile ? 125 : 155,
     maxSpeed: isMobile ? 2.4 : 2.9,
-    maxTrailCount,
     reducedMotion: false,
   };
 }
@@ -290,94 +265,5 @@ export function findParticleConnections(
   }
 
   return links;
-}
-
-export function emitTrailSparks(
-  sparks: TrailSpark[],
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
-  options?: {
-    burst?: number;
-    maxCount?: number;
-    mode?: 'mouse' | 'touch';
-    rng?: () => number;
-  }
-): number {
-  const maxCount = options?.maxCount ?? 140;
-  if (maxCount <= 0) return 0;
-
-  const rng = options?.rng ?? Math.random;
-  const dx = toX - fromX;
-  const dy = toY - fromY;
-  const dist = Math.hypot(dx, dy);
-
-  const spawnCount =
-    options?.burst !== undefined
-      ? Math.max(1, Math.min(24, Math.round(options.burst)))
-      : Math.max(1, Math.min(12, Math.ceil(dist / 9)));
-
-  const driftScale = options?.mode === 'touch' ? 0.05 : 0.035;
-
-  for (let i = 0; i < spawnCount; i += 1) {
-    const t = spawnCount === 1 ? 1 : (i + rng() * 0.7) / spawnCount;
-    const isBokeh = rng() < 0.42;
-    const spreadRadius = isBokeh ? 5 + rng() * 18 : 3 + rng() * 24;
-    const spreadAngle = rng() * Math.PI * 2;
-    const scatterSpeed = (isBokeh ? 0.22 : 0.35) + rng() * 0.65;
-    const velocityAngle = rng() * Math.PI * 2;
-    const maxLife = isBokeh ? 0.62 + rng() * 0.48 : 0.45 + rng() * 0.45;
-
-    sparks.push({
-      x: fromX + dx * t + Math.cos(spreadAngle) * spreadRadius,
-      y: fromY + dy * t + Math.sin(spreadAngle) * spreadRadius,
-      vx: Math.cos(velocityAngle) * scatterSpeed + dx * driftScale,
-      vy: Math.sin(velocityAngle) * scatterSpeed + dy * driftScale - 0.14,
-      radius: isBokeh ? 2.6 + rng() * 3.4 : 0.95 + rng() * 1.35,
-      life: maxLife,
-      maxLife,
-      colorIndex: Math.floor(rng() * TRAIL_PALETTE.length) % TRAIL_PALETTE.length,
-      twinklePhase: rng() * Math.PI * 2,
-      isBokeh,
-    });
-  }
-
-  if (sparks.length > maxCount) {
-    sparks.splice(0, sparks.length - maxCount);
-  }
-
-  return spawnCount;
-}
-
-export function stepTrailSparks(
-  sparks: TrailSpark[],
-  deltaSec: number,
-  scrollImpulseY = 0
-): void {
-  if (sparks.length === 0) return;
-
-  const dt = Math.min(0.05, Math.max(0.004, deltaSec || 0.016));
-  const frameScale = dt * 60;
-  const drag = Math.pow(0.94, frameScale);
-  const scrollShift = Math.max(-18, Math.min(18, scrollImpulseY * 0.22));
-
-  let writeIdx = 0;
-  for (let i = 0; i < sparks.length; i += 1) {
-    const s = sparks[i];
-    s.life -= dt;
-    if (s.life <= 0) continue;
-
-    s.vx *= drag;
-    s.vy *= drag;
-    s.x += s.vx * frameScale;
-    s.y += s.vy * frameScale - scrollShift;
-    s.twinklePhase += dt * 7.5;
-
-    sparks[writeIdx] = s;
-    writeIdx += 1;
-  }
-
-  sparks.length = writeIdx;
 }
 

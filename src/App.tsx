@@ -26,7 +26,6 @@ import { MaintenanceView } from './components/MaintenanceView';
 import { Navbar, type AppView } from './components/Navbar';
 import { OrderSuccessView } from './components/OrderSuccessView';
 import { PaymentSuccessView } from './components/PaymentSuccessView';
-import { CursorStardustOverlay } from './components/CursorStardustOverlay';
 import { ParticleBackground } from './components/ParticleBackground';
 import { PolicyPageView } from './components/PolicyPageView';
 import { ProductArtwork } from './components/ProductArtwork';
@@ -1320,7 +1319,6 @@ export default function App() {
           faviconUrl={siteSettings.faviconUrl}
           maintenance={maintenanceSettings}
         />
-        <CursorStardustOverlay />
       </>
     );
   }
@@ -1333,14 +1331,13 @@ export default function App() {
   return (
     <div
       id="top"
-      className={`relative min-h-screen flex flex-col ${
+      className={`relative min-h-screen flex flex-col overflow-x-clip ${
         isDarkCanvasPage
           ? 'theme-page-dark bg-[var(--page-bg-dark)] text-[var(--text-primary-dark)]'
           : 'theme-page bg-[var(--page-bg)] text-[var(--text-primary)]'
       }`}
     >
       {isDarkCanvasPage && <ParticleBackground />}
-      <CursorStardustOverlay />
       {maintenanceSettings.enabled && isAdmin && (
         <div
           role="status"
@@ -1430,13 +1427,17 @@ export default function App() {
         className={
           isFullBleedAdminAuthGate
             ? 'relative z-10 flex-1 w-full flex items-center justify-center px-4 py-8 sm:py-12'
-            : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
+            : activeView === 'home'
+              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-0 sm:px-6 pt-0 pb-6 sm:py-8 space-y-6 sm:space-y-8'
+              : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
         }
       >
         {userProfile.isBanned && (
           <div
             role="alert"
-            className="bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl"
+            className={`bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl ${
+              activeView === 'home' ? 'mx-4 sm:mx-0 mt-4 sm:mt-0' : ''
+            }`}
           >
             Your account is currently suspended from placing orders or deposits. Open Support Tickets to contact an administrator.
           </div>
@@ -1453,6 +1454,7 @@ export default function App() {
               onScrollToGames={scrollToGames}
             />
 
+            <div className="px-4 sm:px-0 space-y-8">
             {/* Search & Category Filter Bar */}
             <section
               id="games-catalog"
@@ -1676,6 +1678,7 @@ export default function App() {
               error={feedError}
               onRetry={() => setFeedRetryKey((prev) => prev + 1)}
             />
+            </div>
           </>
         )}
 

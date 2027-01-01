@@ -3144,7 +3144,7 @@ test('HeroCarousel omits hardcoded ff-diamond-bd fallback and LatestOrdersFeed /
   assert.doesNotMatch(checkoutErrHtml, /01798440210|01845331902/);
 });
 
-test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit across mobile and desktop and AdminDangerZoneSection covers all collections', async () => {
+test('HeroCarousel renders original glowing banner frame with responsive fixed height and AdminDangerZoneSection covers all collections', async () => {
   const React = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { HeroCarousel } = await import('../components/HeroCarousel.tsx');
@@ -3170,11 +3170,13 @@ test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit acros
     })
   );
 
-  assert.match(bannerOnlyHtml, /hero-banner-glow-frame w-full max-w-full mx-0 rounded-2xl overflow-visible/);
-  assert.match(bannerOnlyHtml, /hero-carousel-stage relative w-full max-w-full mx-0 rounded-\[13\.5px\] overflow-hidden/);
-  assert.match(bannerOnlyHtml, /w-full h-full object-cover object-center block/);
+  assert.match(bannerOnlyHtml, /class="hero-banner-glow-frame"/);
+  assert.match(bannerOnlyHtml, /rounded-\[14px\] overflow-hidden/);
+  assert.match(bannerOnlyHtml, /h-\[250px\] sm:h-\[310px\] lg:h-\[360px\]/);
+  assert.match(bannerOnlyHtml, /w-full h-full object-cover object-center/);
   assert.doesNotMatch(bannerOnlyHtml, /blur-2xl/);
   assert.doesNotMatch(bannerOnlyHtml, /object-contain/);
+  assert.doesNotMatch(bannerOnlyHtml, /hero-carousel-stage/);
 
   const overlayBannerHtml = renderToStaticMarkup(
     React.createElement(HeroCarousel, {
@@ -3195,8 +3197,8 @@ test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit acros
     })
   );
 
-  assert.match(overlayBannerHtml, /hero-carousel-stage/);
-  assert.match(overlayBannerHtml, /w-full h-full object-cover object-center block/);
+  assert.match(overlayBannerHtml, /h-\[250px\] sm:h-\[310px\] lg:h-\[360px\] flex items-center/);
+  assert.match(overlayBannerHtml, /w-full h-full object-cover object-center/);
   assert.doesNotMatch(overlayBannerHtml, /blur-2xl/);
 
   const dangerHtml = renderToStaticMarkup(

@@ -1331,7 +1331,7 @@ export default function App() {
   return (
     <div
       id="top"
-      className={`relative min-h-screen flex flex-col overflow-x-clip ${
+      className={`relative min-h-screen flex flex-col ${
         isDarkCanvasPage
           ? 'theme-page-dark bg-[var(--page-bg-dark)] text-[var(--text-primary-dark)]'
           : 'theme-page bg-[var(--page-bg)] text-[var(--text-primary)]'
@@ -1427,17 +1427,13 @@ export default function App() {
         className={
           isFullBleedAdminAuthGate
             ? 'relative z-10 flex-1 w-full flex items-center justify-center px-4 py-8 sm:py-12'
-            : activeView === 'home'
-              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-2 sm:space-y-8'
-              : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
+            : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
         }
       >
         {userProfile.isBanned && (
           <div
             role="alert"
-            className={`bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl ${
-              activeView === 'home' ? 'mx-1 sm:mx-0' : ''
-            }`}
+            className="bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl"
           >
             Your account is currently suspended from placing orders or deposits. Open Support Tickets to contact an administrator.
           </div>
@@ -1454,14 +1450,13 @@ export default function App() {
               onScrollToGames={scrollToGames}
             />
 
-            <div className="px-1 sm:px-0 space-y-6 sm:space-y-8">
             {/* Search & Category Filter Bar */}
             <section
               id="games-catalog"
               aria-label="Product categories and search"
-              className="space-y-3 sm:space-y-4 scroll-mt-20"
+              className="space-y-4 scroll-mt-20"
             >
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 {categoriesLoading ? (
                   <SkeletonCategoryBar />
                 ) : (
@@ -1678,7 +1673,6 @@ export default function App() {
               error={feedError}
               onRetry={() => setFeedRetryKey((prev) => prev + 1)}
             />
-            </div>
           </>
         )}
 

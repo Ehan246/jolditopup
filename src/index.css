@@ -417,7 +417,7 @@ html[data-glass="on"] .glass-navbar-dark {
   }
 }
 
-@property --angle {
+@property --banner-border-angle {
   syntax: '<angle>';
   initial-value: 0deg;
   inherits: false;
@@ -425,125 +425,63 @@ html[data-glass="on"] .glass-navbar-dark {
 
 @keyframes hero-banner-border-rotate {
   to {
-    --angle: 360deg;
+    --banner-border-angle: 360deg;
   }
 }
 
 .hero-banner-glow-frame {
   position: relative;
-  isolation: isolate;
   width: 100%;
   max-width: 100%;
-  margin: 0;
-  overflow: visible;
-  padding: 2.5px;
+  overflow: hidden;
+  padding: 2px;
   border-radius: 1rem;
+  contain: layout style;
   /* Static gradient fallback for browsers without @property / conic-gradient support */
   background: linear-gradient(
     135deg,
     var(--primary-color),
-    color-mix(in srgb, var(--primary-accent-light, #5eead4) 75%, white),
-    var(--primary-color),
-    #38bdf8
+    var(--primary-accent-light),
+    var(--primary-color)
   );
   box-shadow:
-    0 0 14px -2px color-mix(in srgb, var(--primary-accent-light, var(--primary-color)) 65%, transparent),
-    0 0 30px -6px color-mix(in srgb, var(--primary-color) 68%, transparent);
-}
-
-.hero-banner-glow-frame::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  z-index: -1;
-  pointer-events: none;
-  background: inherit;
-  filter: blur(8px);
-  opacity: 0.85;
+    0 0 22px -6px color-mix(in srgb, var(--primary-color) 50%, transparent),
+    0 0 40px -18px color-mix(in srgb, var(--primary-accent-light) 40%, transparent);
 }
 
 @supports (background: conic-gradient(from 0deg, red, blue)) {
   .hero-banner-glow-frame {
     background: conic-gradient(
-      from var(--angle, 0deg),
+      from var(--banner-border-angle),
       color-mix(in srgb, var(--primary-color) 28%, transparent) 0deg,
-      var(--primary-color) 40deg,
-      color-mix(in srgb, var(--primary-accent-light, #5eead4) 72%, white) 85deg,
-      #38bdf8 115deg,
-      color-mix(in srgb, var(--primary-color) 22%, transparent) 165deg,
-      color-mix(in srgb, var(--primary-color) 28%, transparent) 195deg,
-      var(--primary-color) 235deg,
-      color-mix(in srgb, var(--primary-accent-light, #5eead4) 72%, white) 275deg,
-      #38bdf8 305deg,
+      var(--primary-color) 65deg,
+      var(--primary-accent-light) 130deg,
+      color-mix(in srgb, var(--primary-color) 20%, transparent) 200deg,
       color-mix(in srgb, var(--primary-color) 28%, transparent) 360deg
     );
-    animation: hero-banner-border-rotate 6s linear infinite;
+    animation: hero-banner-border-rotate 8s linear infinite;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-banner-glow-frame,
-  .hero-banner-glow-frame::before {
+  .hero-banner-glow-frame {
     animation: none;
   }
 }
 
-.hero-carousel-stage {
-  aspect-ratio: var(--hero-mobile-aspect, 16 / 5);
-}
-
-@media (min-width: 640px) {
-  .hero-carousel-stage {
-    aspect-ratio: auto;
-    height: 280px;
-  }
-}
-
-@media (min-width: 768px) {
-  .hero-carousel-stage {
-    height: 340px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .hero-carousel-stage {
-    height: 400px;
-  }
-}
-
-.hero-swiper {
-  position: absolute !important;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  margin: 0;
-}
-
-.hero-swiper .swiper-wrapper,
-.hero-swiper .swiper-slide {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  margin: 0;
-}
-
 .hero-swiper .swiper-pagination {
-  display: none;
+  bottom: 8px !important;
+  left: 16px !important;
+  width: auto !important;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 @media (min-width: 640px) {
   .hero-swiper .swiper-pagination {
-    display: flex;
     bottom: 14px !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: auto !important;
-    z-index: 20 !important;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
+    left: 40px !important;
   }
 }
 
@@ -551,8 +489,7 @@ html[data-glass="on"] .glass-navbar-dark {
   width: 8px;
   height: 8px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.55);
   opacity: 1;
   margin: 0 !important;
   transition: width 0.2s ease, background-color 0.2s ease;
@@ -561,7 +498,6 @@ html[data-glass="on"] .glass-navbar-dark {
 .hero-swiper .swiper-pagination-bullet-active {
   width: 28px;
   background: var(--primary-accent-light, var(--primary-color));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--primary-color) 75%, transparent);
 }
 
 @keyframes joldi-marquee {

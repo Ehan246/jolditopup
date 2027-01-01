@@ -7,7 +7,7 @@ export function SkeletonBanner({ className = '' }: SkeletonBannerProps) {
     <section
       aria-label="Loading featured promotions"
       aria-busy="true"
-      className={`relative rounded-2xl overflow-hidden bg-[var(--card-bg-dark)] border theme-skeleton-border glass-card-dark h-[172px] sm:h-[280px] md:h-[340px] lg:h-[400px] px-6 sm:px-16 lg:px-20 flex flex-col justify-center ${className}`}
+      className={`relative rounded-2xl overflow-hidden bg-[var(--card-bg-dark)] border theme-skeleton-border glass-card-dark aspect-[16/5] sm:aspect-auto sm:h-[280px] md:h-[340px] lg:h-[400px] px-6 sm:px-16 lg:px-20 flex flex-col justify-center ${className}`}
     >
       <div className="max-w-xl space-y-3.5">
         <div className="h-3.5 w-36 rounded theme-skeleton animate-pulse motion-reduce:animate-none" />
@@ -199,10 +199,10 @@ export function StorefrontLoadingSkeleton() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-0 sm:px-6 pt-2.5 pb-6 sm:py-8 space-y-6 sm:space-y-8">
+      <main className="flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-5 sm:space-y-8">
         <SkeletonBanner />
 
-        <div className="px-4 sm:px-0 space-y-8">
+        <div className="px-1 sm:px-0 space-y-8">
         {/* Filter & Search bar skeleton */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-hidden">

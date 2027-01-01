@@ -1428,7 +1428,7 @@ export default function App() {
           isFullBleedAdminAuthGate
             ? 'relative z-10 flex-1 w-full flex items-center justify-center px-4 py-8 sm:py-12'
             : activeView === 'home'
-              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-0 sm:px-6 pt-2.5 pb-6 sm:py-8 space-y-6 sm:space-y-8'
+              ? 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-3 sm:px-6 pt-3 pb-6 sm:py-8 space-y-5 sm:space-y-8'
               : 'relative z-10 flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-8'
         }
       >
@@ -1436,7 +1436,7 @@ export default function App() {
           <div
             role="alert"
             className={`bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl ${
-              activeView === 'home' ? 'mx-4 sm:mx-0 mt-4 sm:mt-0' : ''
+              activeView === 'home' ? 'mx-1 sm:mx-0' : ''
             }`}
           >
             Your account is currently suspended from placing orders or deposits. Open Support Tickets to contact an administrator.
@@ -1454,7 +1454,7 @@ export default function App() {
               onScrollToGames={scrollToGames}
             />
 
-            <div className="px-4 sm:px-0 space-y-8">
+            <div className="px-1 sm:px-0 space-y-8">
             {/* Search & Category Filter Bar */}
             <section
               id="games-catalog"

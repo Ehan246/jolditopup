@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -18,8 +19,10 @@ import { validateBannerInput } from '../../utils/adminLogic';
 import {
   BANNER_TARGET_HEIGHT,
   BANNER_TARGET_WIDTH,
+  evaluateBannerAspectRatio,
   formatFileBytes,
-  processBannerImageFile,
+  inspectBannerImageFile,
+  type BannerAspectCheck,
 } from '../../utils/bannerImage';
 
 interface AdminBannerManagerProps {
@@ -41,10 +44,15 @@ interface BannerFormState {
 
 interface UploadMeta {
   originalBytes: number;
-  compressedBytes: number;
   width: number;
   height: number;
   localPreviewUrl: string;
+  aspectCheck: BannerAspectCheck | null;
+}
+
+interface ImageDimensions {
+  width: number;
+  height: number;
 }
 
 const EMPTY_FORM: BannerFormState = {
@@ -65,6 +73,7 @@ export function AdminBannerManager({
 }: AdminBannerManagerProps) {
   const [quickForm, setQuickForm] = useState<BannerFormState>(EMPTY_FORM);
   const [quickMeta, setQuickMeta] = useState<UploadMeta | null>(null);
+  const [quickUrlDims, setQuickUrlDims] = useState<ImageDimensions | null>(null);
   const [quickDragOver, setQuickDragOver] = useState(false);
   const [quickUploading, setQuickUploading] = useState(false);
   const [quickProgress, setQuickProgress] = useState<number>(0);
@@ -73,9 +82,12 @@ export function AdminBannerManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalForm, setModalForm] = useState<BannerFormState>(EMPTY_FORM);
   const [modalMeta, setModalMeta] = useState<UploadMeta | null>(null);
+  const [modalUrlDims, setModalUrlDims] = useState<ImageDimensions | null>(null);
   const [modalDragOver, setModalDragOver] = useState(false);
   const [modalUploading, setModalUploading] = useState(false);
   const [modalProgress, setModalProgress] = useState<number>(0);
+
+  const [bannerDims, setBannerDims] = useState<Record<string, ImageDimensions>>({});
 
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -108,6 +120,7 @@ export function AdminBannerManager({
     }
     setQuickForm(EMPTY_FORM);
     setQuickMeta(null);
+    setQuickUrlDims(null);
     setQuickProgress(0);
     if (quickFileRef.current) quickFileRef.current.value = '';
   };
@@ -120,24 +133,26 @@ export function AdminBannerManager({
     const setProgress = target === 'quick' ? setQuickProgress : setModalProgress;
     const setForm = target === 'quick' ? setQuickForm : setModalForm;
     const setMeta = target === 'quick' ? setQuickMeta : setModalMeta;
+    const setUrlDims = target === 'quick' ? setQuickUrlDims : setModalUrlDims;
     const previewTracker = target === 'quick' ? quickPreviewRef : modalPreviewRef;
 
     setUploading(true);
     setProgress(0);
+    setUrlDims(null);
 
     try {
-      const processed = await processBannerImageFile(file);
+      const inspected = await inspectBannerImageFile(file);
       if (previewTracker.current) {
         URL.revokeObjectURL(previewTracker.current);
       }
-      previewTracker.current = processed.previewUrl;
+      previewTracker.current = inspected.previewUrl;
 
       setMeta({
-        originalBytes: processed.originalBytes,
-        compressedBytes: processed.compressedBytes,
-        width: processed.width,
-        height: processed.height,
-        localPreviewUrl: processed.previewUrl,
+        originalBytes: inspected.originalBytes,
+        width: inspected.width,
+        height: inspected.height,
+        localPreviewUrl: inspected.previewUrl,
+        aspectCheck: inspected.aspectCheck,
       });
 
       const draftId =
@@ -145,11 +160,25 @@ export function AdminBannerManager({
           ? editingId
           : `banner-${Date.now()}`;
 
-      // Upload to Cloudinary with unsigned preset 'joldi_topup_preset' and auto-resize /c_fill,w_1920,h_600/
+      // Upload original image as-is to Cloudinary (no cropping or resizing transform)
       const uploaded = await uploadBannerToCloudinary(
         file,
         (pct) => setProgress(pct)
       );
+
+      if (uploaded.width > 0 && uploaded.height > 0) {
+        setMeta((prev) =>
+          prev
+            ? {
+                ...prev,
+                width: uploaded.width,
+                height: uploaded.height,
+                originalBytes: uploaded.bytes || prev.originalBytes,
+                aspectCheck: evaluateBannerAspectRatio(uploaded.width, uploaded.height),
+              }
+            : prev
+        );
+      }
 
       setForm((prev) => ({
         ...prev,
@@ -220,6 +249,7 @@ export function AdminBannerManager({
       modalPreviewRef.current = null;
     }
     setModalMeta(null);
+    setModalUrlDims(null);
     setModalProgress(0);
     setEditingId(banner.id);
     setModalForm({
@@ -333,6 +363,22 @@ export function AdminBannerManager({
   const modalPreviewSrc =
     modalMeta?.localPreviewUrl || modalForm.imageUrl.trim() || '';
 
+  const quickWidth = quickMeta?.width || quickUrlDims?.width || 0;
+  const quickHeight = quickMeta?.height || quickUrlDims?.height || 0;
+  const quickAspectCheck =
+    quickMeta?.aspectCheck ??
+    (quickWidth > 0 && quickHeight > 0
+      ? evaluateBannerAspectRatio(quickWidth, quickHeight)
+      : null);
+
+  const modalWidth = modalMeta?.width || modalUrlDims?.width || 0;
+  const modalHeight = modalMeta?.height || modalUrlDims?.height || 0;
+  const modalAspectCheck =
+    modalMeta?.aspectCheck ??
+    (modalWidth > 0 && modalHeight > 0
+      ? evaluateBannerAspectRatio(modalWidth, modalHeight)
+      : null);
+
   return (
     <div className="bg-[var(--card-bg)] border border-[var(--card-border)] glass-card rounded-xl p-5 sm:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -345,11 +391,15 @@ export function AdminBannerManager({
               Banner Management ({banners.length})
             </h2>
             <p className="text-xs text-slate-500">
-              Upload drag-and-drop banners auto-resized to{' '}
+              Upload banners as-is preserving their original aspect ratio (recommended{' '}
+              <span className="font-mono-tabular font-semibold text-slate-700">
+                3.2:1
+              </span>
+              , e.g.{' '}
               <span className="font-mono-tabular font-semibold text-slate-700">
                 {BANNER_TARGET_WIDTH}×{BANNER_TARGET_HEIGHT}
-              </span>{' '}
-              (16:5) and published live to the homepage slider.
+              </span>
+              ) and publish live to the homepage slider.
             </p>
           </div>
         </div>
@@ -365,7 +415,7 @@ export function AdminBannerManager({
             Upload New Slider Banner
           </p>
           <span className="text-xs font-mono-tabular text-slate-500">
-            Auto-crop {BANNER_TARGET_WIDTH}×{BANNER_TARGET_HEIGHT} px · JPG / PNG / WebP
+            Original size preserved · Recommended 3.2:1 · JPG / PNG / WebP
           </span>
         </div>
 
@@ -416,7 +466,7 @@ export function AdminBannerManager({
                     : 'Drop image here or click to browse'}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Auto-resizes to exact 1920×600 px (/c_fill,w_1920,h_600/) via Cloudinary.
+                  Uploads the original image as-is to Cloudinary (no auto-cropping or resizing). Recommended ratio: 3.2:1.
                 </p>
               </label>
             </div>
@@ -424,7 +474,7 @@ export function AdminBannerManager({
             {quickUploading && (
               <div className="space-y-1.5" role="status">
                 <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                  <span>Uploading to Cloudinary (auto-resizing to 1920×600)...</span>
+                  <span>Uploading original image to Cloudinary...</span>
                   <span className="font-mono-tabular">{quickProgress}%</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
@@ -445,33 +495,74 @@ export function AdminBannerManager({
                 <span>Uploaded Banner Thumbnail</span>
               </span>
               <span className="font-mono-tabular text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--primary-light)] text-[var(--primary-text)] border border-[var(--primary-border-soft)]/60">
-                {BANNER_TARGET_WIDTH}×{BANNER_TARGET_HEIGHT} (16:5)
+                {quickAspectCheck
+                  ? `${quickAspectCheck.width}×${quickAspectCheck.height} (${quickAspectCheck.ratioLabel})`
+                  : `Rec. 3.2:1 (${BANNER_TARGET_WIDTH}×${BANNER_TARGET_HEIGHT})`}
               </span>
             </div>
 
             {quickPreviewSrc ? (
               <div className="space-y-2">
-                <div className="w-full aspect-[16/5] rounded-lg overflow-hidden border border-[var(--card-border)] bg-slate-950 shadow-sm relative group">
+                <div className="w-full aspect-[16/5] rounded-lg overflow-hidden border border-[var(--card-border)] bg-slate-950 shadow-sm relative flex items-center justify-center">
                   <img
                     src={quickPreviewSrc}
                     alt="Uploaded banner thumbnail preview"
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    onLoad={(e) => {
+                      if (!quickMeta) {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                          setQuickUrlDims({
+                            width: img.naturalWidth,
+                            height: img.naturalHeight,
+                          });
+                        }
+                      }
+                    }}
+                    className="w-full h-full object-contain"
                   />
-                  <div className="absolute top-2 right-2 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-mono-tabular px-2 py-0.5 rounded">
-                    1920×600
-                  </div>
+                  {quickWidth > 0 && quickHeight > 0 && (
+                    <div className="absolute top-2 right-2 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-mono-tabular px-2 py-0.5 rounded">
+                      {quickWidth}×{quickHeight}
+                    </div>
+                  )}
                 </div>
 
+                {quickAspectCheck?.isFarFromRecommended && quickAspectCheck.message && (
+                  <div
+                    role="status"
+                    data-testid="quick-banner-aspect-warning"
+                    className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] leading-snug flex items-start gap-2"
+                  >
+                    <AlertTriangle
+                      className="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>{quickAspectCheck.message}</span>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                  <span
+                    className={`font-semibold flex items-center gap-1 ${
+                      quickUploading
+                        ? 'text-slate-600'
+                        : quickForm.imageUrl.trim()
+                          ? 'text-emerald-700'
+                          : 'text-slate-600'
+                    }`}
+                  >
                     <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Upload Complete &amp; URL Ready</span>
+                    <span>
+                      {quickUploading
+                        ? 'Uploading original image...'
+                        : 'Original Image Ready (no auto-crop)'}
+                    </span>
                   </span>
                   {quickMeta && (
                     <span className="font-mono-tabular text-slate-500">
-                      {formatFileBytes(quickMeta.originalBytes)} →{' '}
-                      {formatFileBytes(quickMeta.compressedBytes)}
+                      Original: {quickMeta.width}×{quickMeta.height} ·{' '}
+                      {formatFileBytes(quickMeta.originalBytes)}
                     </span>
                   )}
                 </div>
@@ -480,10 +571,10 @@ export function AdminBannerManager({
               <div className="flex-1 flex flex-col items-center justify-center p-6 border border-dashed border-[var(--card-border)] rounded-lg text-center bg-[var(--surface-subtle)]/50 min-h-[140px]">
                 <ImageIcon className="w-8 h-8 text-slate-300 mb-2" aria-hidden="true" />
                 <p className="text-xs font-semibold text-slate-700">
-                  Thumbnail preview appears here
+                  Original image preview appears here
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5 max-w-xs">
-                  Upload or drop an image on the left to see the instant 1920×600 banner preview before saving.
+                  Upload or drop an image on the left to preview the original image and check its aspect ratio before saving.
                 </p>
               </div>
             )}
@@ -502,13 +593,19 @@ export function AdminBannerManager({
               id="quick-banner-url"
               type="text"
               value={quickForm.imageUrl}
-              onChange={(e) =>
+              onChange={(e) => {
+                if (quickPreviewRef.current) {
+                  URL.revokeObjectURL(quickPreviewRef.current);
+                  quickPreviewRef.current = null;
+                }
+                setQuickMeta(null);
+                setQuickUrlDims(null);
                 setQuickForm((prev) => ({
                   ...prev,
                   imageUrl: e.target.value,
                   storagePath: '',
-                }))
-              }
+                }));
+              }}
               placeholder="Auto-filled after upload, or paste https://..."
               className="w-full px-3.5 py-2 text-sm bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
             />
@@ -630,27 +727,66 @@ export function AdminBannerManager({
           {banners.map((banner, idx) => {
             const link = banner.redirectLink || banner.targetProductId;
             const isDeleting = deletingId === banner.id;
+            const dimsKey = `${banner.id}::${banner.imageUrl}`;
+            const dims = bannerDims[dimsKey];
+            const bannerAspectCheck = dims
+              ? evaluateBannerAspectRatio(dims.width, dims.height)
+              : null;
             return (
               <article
                 key={banner.id}
                 className="p-3.5 rounded-xl border border-[var(--card-border)] glass-card bg-[var(--card-bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-44 sm:w-56 aspect-[16/5] rounded-lg overflow-hidden bg-slate-900 shrink-0 border border-[var(--card-border)] relative shadow-xs">
+                  <div className="w-44 sm:w-56 aspect-[16/5] rounded-lg overflow-hidden bg-slate-950 shrink-0 border border-[var(--card-border)] relative shadow-xs flex items-center justify-center">
                     <img
                       src={banner.imageUrl}
                       alt={banner.title || `Banner ${idx + 1}`}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                          setBannerDims((prev) => {
+                            const existing = prev[dimsKey];
+                            if (
+                              existing?.width === img.naturalWidth &&
+                              existing?.height === img.naturalHeight
+                            ) {
+                              return prev;
+                            }
+                            return {
+                              ...prev,
+                              [dimsKey]: {
+                                width: img.naturalWidth,
+                                height: img.naturalHeight,
+                              },
+                            };
+                          });
+                        }
+                      }}
+                      className="w-full h-full object-contain"
                     />
-                    <div className="absolute bottom-1 right-1 bg-slate-950/80 backdrop-blur-xs text-white text-[9px] font-mono-tabular px-1.5 py-0.5 rounded">
-                      1920×600
-                    </div>
+                    {dims && (
+                      <div className="absolute bottom-1 right-1 bg-slate-950/80 backdrop-blur-xs text-white text-[9px] font-mono-tabular px-1.5 py-0.5 rounded">
+                        {dims.width}×{dims.height}
+                      </div>
+                    )}
                   </div>
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
-                      {banner.title || `Slider Banner #${idx + 1}`}
-                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {banner.title || `Slider Banner #${idx + 1}`}
+                      </p>
+                      {bannerAspectCheck?.isFarFromRecommended && (
+                        <span
+                          title={bannerAspectCheck.message}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 px-1.5 py-0.5 rounded"
+                        >
+                          <AlertTriangle className="w-3 h-3 text-amber-600" aria-hidden="true" />
+                          <span>Ratio {bannerAspectCheck.ratioLabel}</span>
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs font-mono-tabular text-slate-500 truncate max-w-md">
                       {banner.storagePath ? `Storage: ${banner.storagePath}` : banner.imageUrl}
                     </p>
@@ -792,14 +928,14 @@ export function AdminBannerManager({
                   aria-hidden="true"
                 />
                 <p className="text-xs font-semibold text-slate-800">
-                  Replace banner image (auto-crops to 1920×600 px)
+                  Replace banner image (uploads original as-is, no auto-crop)
                 </p>
               </label>
 
               {modalUploading && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs text-slate-700">
-                    <span>Uploading to Cloudinary...</span>
+                    <span>Uploading original image to Cloudinary...</span>
                     <span className="font-mono-tabular">{modalProgress}%</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
@@ -812,20 +948,48 @@ export function AdminBannerManager({
               )}
 
               {modalPreviewSrc && (
-                <div className="space-y-1">
-                  <div className="w-full aspect-[16/5] rounded-xl overflow-hidden border border-[var(--card-border)] bg-slate-900">
+                <div className="space-y-2">
+                  <div className="w-full aspect-[16/5] rounded-xl overflow-hidden border border-[var(--card-border)] bg-slate-950 relative flex items-center justify-center">
                     <img
                       src={modalPreviewSrc}
                       alt="Banner preview"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      onLoad={(e) => {
+                        if (!modalMeta) {
+                          const img = e.currentTarget;
+                          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                            setModalUrlDims({
+                              width: img.naturalWidth,
+                              height: img.naturalHeight,
+                            });
+                          }
+                        }
+                      }}
+                      className="w-full h-full object-contain"
                     />
+                    {modalWidth > 0 && modalHeight > 0 && (
+                      <div className="absolute top-2 right-2 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-mono-tabular px-2 py-0.5 rounded">
+                        {modalWidth}×{modalHeight}
+                      </div>
+                    )}
                   </div>
+                  {modalAspectCheck?.isFarFromRecommended && modalAspectCheck.message && (
+                    <div
+                      role="status"
+                      data-testid="modal-banner-aspect-warning"
+                      className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] leading-snug flex items-start gap-2"
+                    >
+                      <AlertTriangle
+                        className="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{modalAspectCheck.message}</span>
+                    </div>
+                  )}
                   {modalMeta && (
                     <p className="text-[11px] font-mono-tabular text-slate-500">
-                      Compressed {BANNER_TARGET_WIDTH}×{BANNER_TARGET_HEIGHT}:{' '}
-                      {formatFileBytes(modalMeta.originalBytes)} →{' '}
-                      {formatFileBytes(modalMeta.compressedBytes)}
+                      Original: {modalMeta.width}×{modalMeta.height} ·{' '}
+                      {formatFileBytes(modalMeta.originalBytes)} (no auto-crop)
                     </p>
                   )}
                 </div>
@@ -842,12 +1006,18 @@ export function AdminBannerManager({
                   id="banner-image-url"
                   type="text"
                   value={modalForm.imageUrl}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    if (modalPreviewRef.current) {
+                      URL.revokeObjectURL(modalPreviewRef.current);
+                      modalPreviewRef.current = null;
+                    }
+                    setModalMeta(null);
+                    setModalUrlDims(null);
                     setModalForm((prev) => ({
                       ...prev,
                       imageUrl: e.target.value,
-                    }))
-                  }
+                    }));
+                  }}
                   placeholder="https://... or /src/assets/images/..."
                   className="w-full px-3.5 py-2 text-sm bg-[var(--card-bg)] border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
                 />

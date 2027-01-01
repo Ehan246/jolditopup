@@ -140,6 +140,22 @@ import {
   formatBdt,
   selectLatestFeedItems,
 } from './utils/orderLogic';
+import {
+  getCachedBanners,
+  getCachedCatalog,
+  getCachedCategories,
+  getCachedGlassEffect,
+  getCachedMaintenance,
+  getCachedSiteSettings,
+  saveCachedBanners,
+  saveCachedCatalog,
+  saveCachedCategories,
+  saveCachedGlassEffect,
+  saveCachedMaintenance,
+  saveCachedSiteSettings,
+} from './utils/storefrontCache';
+
+const FIREBASE_LOAD_TIMEOUT_MS = 6000;
 
 function isDashboardView(view: AppView): view is DashboardTab {
   return (
@@ -181,23 +197,57 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(
-    DEFAULT_SITE_SETTINGS
-  );
+  const initialCacheRef = useRef<{
+    settings: ReturnType<typeof getCachedSiteSettings>;
+    banners: ReturnType<typeof getCachedBanners>;
+    catalog: ReturnType<typeof getCachedCatalog>;
+    categories: ReturnType<typeof getCachedCategories>;
+    maintenance: ReturnType<typeof getCachedMaintenance>;
+    glassEffect: ReturnType<typeof getCachedGlassEffect>;
+  } | null>(null);
+  if (initialCacheRef.current === null) {
+    initialCacheRef.current = {
+      settings: getCachedSiteSettings(),
+      banners: getCachedBanners(),
+      catalog: getCachedCatalog(),
+      categories: getCachedCategories(),
+      maintenance: getCachedMaintenance(),
+      glassEffect: getCachedGlassEffect(),
+    };
+  }
+  const initialCache = initialCacheRef.current;
+
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
+    const base = initialCache.settings?.settings ?? DEFAULT_SITE_SETTINGS;
+    return initialCache.banners
+      ? { ...base, banners: initialCache.banners.banners }
+      : base;
+  });
   const [liveThemeColor, setLiveThemeColor] = useState<string>(() =>
     getCachedThemeColor()
   );
   const [liveGlassEffect, setLiveGlassEffect] = useState<GlassEffectSettings>(
-    DEFAULT_GLASS_EFFECT
+    () => initialCache.glassEffect ?? DEFAULT_GLASS_EFFECT
   );
   const [maintenanceSettings, setMaintenanceSettings] =
-    useState<MaintenanceSettings>(DEFAULT_MAINTENANCE_SETTINGS);
-  const [maintenanceLoading, setMaintenanceLoading] = useState<boolean>(true);
-  const [catalogProducts, setCatalogProducts] = useState<TopupProduct[]>([]);
-  const [isCatalogCloudBacked, setIsCatalogCloudBacked] =
-    useState<boolean>(false);
+    useState<MaintenanceSettings>(
+      () => initialCache.maintenance?.maintenance ?? DEFAULT_MAINTENANCE_SETTINGS
+    );
+  const [maintenanceLoading, setMaintenanceLoading] = useState<boolean>(
+    () => initialCache.maintenance === null
+  );
+  const [storefrontError, setStorefrontError] = useState<string | null>(null);
+  const [settingsRetryKey, setSettingsRetryKey] = useState<number>(0);
+  const [catalogProducts, setCatalogProducts] = useState<TopupProduct[]>(
+    () => initialCache.catalog?.products ?? []
+  );
+  const [isCatalogCloudBacked, setIsCatalogCloudBacked] = useState<boolean>(
+    () => initialCache.catalog?.isRtdbBacked ?? false
+  );
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogRetryKey, setCatalogRetryKey] = useState<number>(0);
+  const catalogProductsRef = useRef<TopupProduct[]>(catalogProducts);
+  catalogProductsRef.current = catalogProducts;
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodConfig[]>([]);
   const [paymentMethodsLoading, setPaymentMethodsLoading] = useState<boolean>(true);
   const [paymentMethodsError, setPaymentMethodsError] = useState<string | null>(null);
@@ -254,14 +304,21 @@ export default function App() {
   const [ordersLoading, setOrdersLoading] = useState<boolean>(false);
   const [ordersHydratedUid, setOrdersHydratedUid] = useState<string | null>(null);
   const [ticketsLoading, setTicketsLoading] = useState<boolean>(false);
-  const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
-  const [categories, setCategories] = useState<StoreCategory[]>(
-    () => DEFAULT_CATEGORIES
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(
+    () => initialCache.catalog === null
   );
-  const [isCategoriesDbBacked, setIsCategoriesDbBacked] =
-    useState<boolean>(false);
-  const [categoriesLoading, setCategoriesLoading] = useState<boolean>(true);
-  const [bannersLoading, setBannersLoading] = useState<boolean>(true);
+  const [categories, setCategories] = useState<StoreCategory[]>(
+    () => initialCache.categories?.categories ?? DEFAULT_CATEGORIES
+  );
+  const [isCategoriesDbBacked, setIsCategoriesDbBacked] = useState<boolean>(
+    () => initialCache.categories?.isDbBacked ?? false
+  );
+  const [categoriesLoading, setCategoriesLoading] = useState<boolean>(
+    () => initialCache.categories === null
+  );
+  const [bannersLoading, setBannersLoading] = useState<boolean>(
+    () => initialCache.banners === null && initialCache.settings === null
+  );
   const [feedLoading, setFeedLoading] = useState<boolean>(true);
   const [feedItems, setFeedItems] = useState<FeedItem[]>([]);
   const [feedError, setFeedError] = useState<string | null>(null);
@@ -349,16 +406,57 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const safetyTimer = window.setTimeout(() => {
+    let settingsSettled = false;
+    let bannersSettled = false;
+    let categoriesSettled = false;
+    let maintenanceSettled = false;
+
+    const markAllCoreSettled = () => {
+      if (
+        settingsSettled &&
+        bannersSettled &&
+        categoriesSettled &&
+        maintenanceSettled
+      ) {
+        window.clearTimeout(safetyTimer);
+        setStorefrontError(null);
+      }
+    };
+
+    const handleCoreListenerError = () => {
+      setMaintenanceLoading(false);
       setBannersLoading(false);
       setCategoriesLoading(false);
       setCouponsLoading(false);
-    }, 3500);
+      setStorefrontError(
+        'Unable to reach the server to refresh storefront settings. Please check your connection and retry.'
+      );
+    };
 
-    let hasBannersNode = false;
-    let latestRtdbBanners: SiteSettings['banners'] = [];
+    const safetyTimer = window.setTimeout(() => {
+      setMaintenanceLoading(false);
+      setBannersLoading(false);
+      setCategoriesLoading(false);
+      setCouponsLoading(false);
+      if (
+        !settingsSettled ||
+        !bannersSettled ||
+        !categoriesSettled ||
+        !maintenanceSettled
+      ) {
+        setStorefrontError(
+          'Unable to reach the server right now. Please check your connection and retry.'
+        );
+      }
+    }, FIREBASE_LOAD_TIMEOUT_MS);
+
+    const latestCachedBanners = getCachedBanners();
+    const latestCachedSettings = getCachedSiteSettings();
+    let hasBannersNode = latestCachedBanners?.hasBannersNode ?? false;
+    let latestRtdbBanners: SiteSettings['banners'] =
+      latestCachedBanners?.banners ?? [];
     let latestSettingsBanners: SiteSettings['banners'] =
-      DEFAULT_SITE_SETTINGS.banners;
+      latestCachedSettings?.settings.banners ?? DEFAULT_SITE_SETTINGS.banners;
     let latestBannersEmpty = false;
 
     const resolveMergedBanners = () => {
@@ -369,59 +467,77 @@ export default function App() {
 
     const unsubSettings = subscribeSiteSettings(
       (nextSettings, meta) => {
+        settingsSettled = true;
         latestSettingsBanners = nextSettings.banners;
         latestBannersEmpty = meta.bannersEmpty;
-        setSiteSettings({
+        const mergedSettings: SiteSettings = {
           ...nextSettings,
           banners: resolveMergedBanners(),
-        });
+        };
+        setSiteSettings(mergedSettings);
+        saveCachedSiteSettings(mergedSettings);
         setBannersLoading(false);
+        markAllCoreSettled();
       },
-      () => {
-        setBannersLoading(false);
-      }
+      handleCoreListenerError
     );
-    const unsubThemeColor = subscribeThemeColor((nextThemeColor) => {
+    const unsubThemeColor = subscribeThemeColor((nextThemeColor, meta) => {
+      if (meta.isError) return;
       setLiveThemeColor(nextThemeColor);
-      setSiteSettings((prev) => ({
-        ...prev,
-        themeColor: nextThemeColor,
-      }));
+      setSiteSettings((prev) => {
+        const next = { ...prev, themeColor: nextThemeColor };
+        saveCachedSiteSettings(next);
+        return next;
+      });
     });
-    const unsubGlassEffect = subscribeGlassEffect((nextGlassEffect) => {
+    const unsubGlassEffect = subscribeGlassEffect((nextGlassEffect, meta) => {
+      if (meta.isError) return;
       setLiveGlassEffect(nextGlassEffect);
-      setSiteSettings((prev) => ({
-        ...prev,
-        glassEffect: nextGlassEffect,
-      }));
+      saveCachedGlassEffect(nextGlassEffect);
+      setSiteSettings((prev) => {
+        const next = { ...prev, glassEffect: nextGlassEffect };
+        saveCachedSiteSettings(next);
+        return next;
+      });
     });
-    const unsubMaintenance = subscribeMaintenanceSettings((nextMaintenance) => {
-      setMaintenanceSettings(nextMaintenance);
-      setMaintenanceLoading(false);
-    });
+    const unsubMaintenance = subscribeMaintenanceSettings(
+      (nextMaintenance, meta) => {
+        if (meta.isError) return;
+        maintenanceSettled = true;
+        setMaintenanceSettings(nextMaintenance);
+        saveCachedMaintenance(nextMaintenance);
+        setMaintenanceLoading(false);
+        markAllCoreSettled();
+      },
+      handleCoreListenerError
+    );
     const unsubCategories = subscribeCategories(
       (nextCategories, meta) => {
+        if (meta.isError) return;
+        categoriesSettled = true;
         setCategories(nextCategories);
         setIsCategoriesDbBacked(meta.exists);
+        saveCachedCategories(nextCategories, meta.exists);
         setCategoriesLoading(false);
+        markAllCoreSettled();
       },
-      () => {
-        setCategoriesLoading(false);
-      }
+      handleCoreListenerError
     );
     const unsubBanners = subscribeRealtimeBanners(
       (rtdbBanners, exists) => {
+        bannersSettled = true;
         hasBannersNode = exists;
         latestRtdbBanners = rtdbBanners;
-        setSiteSettings((prev) => ({
-          ...prev,
-          banners: resolveMergedBanners(),
-        }));
+        saveCachedBanners(rtdbBanners, exists);
+        setSiteSettings((prev) => {
+          const next = { ...prev, banners: resolveMergedBanners() };
+          saveCachedSiteSettings(next);
+          return next;
+        });
         setBannersLoading(false);
+        markAllCoreSettled();
       },
-      () => {
-        setBannersLoading(false);
-      }
+      handleCoreListenerError
     );
 
     const unsubCoupons = subscribeCoupons(
@@ -444,7 +560,7 @@ export default function App() {
       unsubBanners();
       unsubCoupons();
     };
-  }, []);
+  }, [settingsRetryKey]);
 
   useEffect(() => {
     let settled = false;
@@ -456,7 +572,7 @@ export default function App() {
         setFeedError('Unable to load recent orders right now. Please retry.');
         setFeedLoading(false);
       }
-    }, 4500);
+    }, FIREBASE_LOAD_TIMEOUT_MS);
 
     const unsubPublicFeed = subscribePublicFeed(
       (items) => {
@@ -484,7 +600,9 @@ export default function App() {
   useEffect(() => {
     // RTDB `games` is the single source for products and prices
     let settled = false;
-    setCatalogLoading(true);
+    if (catalogProductsRef.current.length === 0) {
+      setCatalogLoading(true);
+    }
     setCatalogError(null);
 
     const timeoutId = window.setTimeout(() => {
@@ -492,7 +610,7 @@ export default function App() {
         setCatalogError('Unable to load the top-up catalog right now. Please retry.');
         setCatalogLoading(false);
       }
-    }, 4500);
+    }, FIREBASE_LOAD_TIMEOUT_MS);
 
     const unsubGames = subscribeRealtimeGames(
       (rtdbGames, isRtdbBacked) => {
@@ -500,6 +618,7 @@ export default function App() {
         window.clearTimeout(timeoutId);
         setCatalogProducts(rtdbGames);
         setIsCatalogCloudBacked(isRtdbBacked);
+        saveCachedCatalog(rtdbGames, isRtdbBacked);
         setCatalogError(null);
         setCatalogLoading(false);
       },
@@ -1441,6 +1560,40 @@ export default function App() {
 
         {activeView === 'home' && (
           <>
+            {storefrontError && (
+              <section
+                role="alert"
+                data-testid="storefront-error-banner"
+                className="bg-rose-950/35 border border-rose-500/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-3 text-xs sm:text-sm text-rose-200">
+                  <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold text-white">Connection Timeout</p>
+                    <p className="text-xs text-rose-200/90 mt-0.5">{storefrontError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStorefrontError(null);
+                    setCatalogError(null);
+                    setFeedError(null);
+                    if (catalogProductsRef.current.length === 0) {
+                      setCatalogLoading(true);
+                    }
+                    setSettingsRetryKey((prev) => prev + 1);
+                    setCatalogRetryKey((prev) => prev + 1);
+                    setFeedRetryKey((prev) => prev + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </section>
+            )}
+
             <HeroCarousel
               slides={siteSettings.banners}
               general={siteSettings.general}
@@ -1536,8 +1689,29 @@ export default function App() {
               </div>
             </section>
 
+            {catalogError && visibleCatalog.length > 0 && !storefrontError && (
+              <section
+                role="alert"
+                data-testid="catalog-stale-banner"
+                className="bg-amber-950/35 border border-amber-500/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 text-xs text-amber-100">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>Showing saved catalog data. {catalogError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCatalogRetryKey((prev) => prev + 1)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </section>
+            )}
+
             {/* Categorized Sections or Filtered Results */}
-            {catalogLoading ? (
+            {catalogLoading && visibleCatalog.length === 0 ? (
               <section
                 aria-label="Loading games catalog"
                 role="status"
@@ -1571,7 +1745,10 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setCatalogRetryKey((prev) => prev + 1)}
+                  onClick={() => {
+                    setCatalogLoading(true);
+                    setCatalogRetryKey((prev) => prev + 1);
+                  }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1986,24 +2163,32 @@ export default function App() {
               couponsLoading={couponsLoading}
               onSiteSettingsUpdated={(next) => {
                 setSiteSettings(next);
+                saveCachedSiteSettings(next);
+                saveCachedBanners(next.banners, next.banners.length > 0);
                 if (next.themeColor) {
                   setLiveThemeColor(next.themeColor);
                 }
                 if (next.glassEffect) {
                   setLiveGlassEffect(next.glassEffect);
+                  saveCachedGlassEffect(next.glassEffect);
                 }
                 if (next.seo) {
                   setLiveSeoSettings(next.seo);
                 }
               }}
-              onMaintenanceUpdated={(next) => setMaintenanceSettings(next)}
+              onMaintenanceUpdated={(next) => {
+                setMaintenanceSettings(next);
+                saveCachedMaintenance(next);
+              }}
               onCategoriesUpdated={(next, dbBacked) => {
                 setCategories(next);
                 setIsCategoriesDbBacked(dbBacked);
+                saveCachedCategories(next, dbBacked);
               }}
               onCatalogUpdated={(next, cloudBacked) => {
                 setCatalogProducts(next);
                 setIsCatalogCloudBacked(cloudBacked);
+                saveCachedCatalog(next, cloudBacked);
               }}
               onPaymentMethodsUpdated={(next) => setPaymentMethods(next)}
               onSaveDepositMethods={handleSaveDepositMethods}

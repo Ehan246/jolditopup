@@ -12,6 +12,15 @@ import {
 } from '../utils/emonpayDeposit';
 import { DEFAULT_CATEGORIES, HERO_SLIDES } from '../data/catalog';
 import { rtdb, storage } from '../firebase';
+import {
+  clearCachedBanners,
+  clearCachedCatalog,
+  clearCachedCategories,
+  clearCachedGlassEffect,
+  clearCachedMaintenance,
+  clearCachedSeoSettings,
+  clearCachedSiteSettings,
+} from '../utils/storefrontCache';
 import type {
   AutomatedGatewaySettings,
   DepositMethodConfig,
@@ -272,7 +281,7 @@ export function subscribeSiteSettings(
 }
 
 export function subscribeThemeColor(
-  onUpdate: (themeColor: string, meta: { exists: boolean }) => void,
+  onUpdate: (themeColor: string, meta: { exists: boolean; isError?: boolean }) => void,
   onError?: () => void
 ): () => void {
   const themeRef = ref(rtdb, 'settings/themeColor');
@@ -287,14 +296,14 @@ export function subscribeThemeColor(
     },
     (error) => {
       console.warn('Realtime themeColor listener fallback:', error.message);
-      onUpdate(DEFAULT_THEME_COLOR, { exists: false });
+      onUpdate(DEFAULT_THEME_COLOR, { exists: false, isError: true });
       onError?.();
     }
   );
 }
 
 export function subscribeGlassEffect(
-  onUpdate: (glassEffect: GlassEffectSettings, meta: { exists: boolean }) => void,
+  onUpdate: (glassEffect: GlassEffectSettings, meta: { exists: boolean; isError?: boolean }) => void,
   onError?: () => void
 ): () => void {
   const glassRef = ref(rtdb, 'settings/glassEffect');
@@ -309,14 +318,14 @@ export function subscribeGlassEffect(
     },
     (error) => {
       console.warn('Realtime glassEffect listener fallback:', error.message);
-      onUpdate({ ...DEFAULT_GLASS_EFFECT }, { exists: false });
+      onUpdate({ ...DEFAULT_GLASS_EFFECT }, { exists: false, isError: true });
       onError?.();
     }
   );
 }
 
 export function subscribeSeoSettings(
-  onUpdate: (seo: SeoSettings, meta: { exists: boolean }) => void,
+  onUpdate: (seo: SeoSettings, meta: { exists: boolean; isError?: boolean }) => void,
   onError?: () => void
 ): () => void {
   const seoRef = ref(rtdb, 'settings/seo');
@@ -331,7 +340,7 @@ export function subscribeSeoSettings(
     },
     (error) => {
       console.warn('Realtime SEO listener fallback:', error.message);
-      onUpdate({ ...DEFAULT_SEO_SETTINGS }, { exists: false });
+      onUpdate({ ...DEFAULT_SEO_SETTINGS }, { exists: false, isError: true });
       onError?.();
     }
   );
@@ -340,8 +349,9 @@ export function subscribeSeoSettings(
 export function subscribeMaintenanceSettings(
   onUpdate: (
     maintenance: MaintenanceSettings,
-    meta: { exists: boolean }
-  ) => void
+    meta: { exists: boolean; isError?: boolean }
+  ) => void,
+  onError?: () => void
 ): () => void {
   const maintenanceRef = ref(rtdb, 'settings/maintenance');
   return onValue(
@@ -366,8 +376,9 @@ export function subscribeMaintenanceSettings(
       }
       onUpdate(
         { ...DEFAULT_MAINTENANCE_SETTINGS, enabled: false },
-        { exists: false }
+        { exists: false, isError: true }
       );
+      onError?.();
     }
   );
 }
@@ -399,7 +410,7 @@ export function subscribePaymentMethods(
 }
 
 export function subscribeCategories(
-  onUpdate: (categories: StoreCategory[], meta: { exists: boolean }) => void,
+  onUpdate: (categories: StoreCategory[], meta: { exists: boolean; isError?: boolean }) => void,
   onError?: () => void
 ): () => void {
   const categoriesRef = ref(rtdb, 'settings/categories');
@@ -419,7 +430,7 @@ export function subscribeCategories(
       console.warn('Realtime categories listener fallback:', error.message);
       onUpdate(
         normalizeCategoriesRtdb(null, false, DEFAULT_CATEGORIES),
-        { exists: false }
+        { exists: false, isError: true }
       );
       onError?.();
     }
@@ -498,6 +509,7 @@ export async function saveSiteBrandingRtdb(
         updatedAtMs: Date.now(),
       });
     }
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings');
   }
@@ -514,6 +526,7 @@ export async function saveNoticeBarRtdb(
       updatedAtMs: Date.now(),
     };
     await set(noticeRef, payload);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/noticeBar');
   }
@@ -534,6 +547,7 @@ export async function savePopupSettingsRtdb(
       updatedAtMs: Date.now(),
     };
     await set(popupRef, payload);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/popup');
   }
@@ -563,6 +577,7 @@ export async function saveFooterSettingsRtdb(
       updatedAtMs: Date.now(),
     };
     await set(footerRef, payload);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/footer');
   }
@@ -589,6 +604,7 @@ export async function saveSupportSettingsRtdb(
       updatedAtMs: Date.now(),
     };
     await set(supportRef, payload);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/support');
   }
@@ -606,6 +622,7 @@ export async function savePoliciesSettingsRtdb(
       privacy: clean.privacy,
       about: clean.about,
     });
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/policies');
   }
@@ -625,6 +642,7 @@ export async function saveGameDescriptionRtdb(
       warningNote: clean.warningNote ?? '',
       updatedAtMs: Date.now(),
     });
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/gameDescription');
   }
@@ -635,6 +653,7 @@ export async function saveThemeColorRtdb(themeColor: string): Promise<void> {
   try {
     const cleanHex = normalizeHexColor(themeColor, DEFAULT_THEME_COLOR);
     await set(themeRef, cleanHex);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/themeColor');
   }
@@ -650,6 +669,8 @@ export async function saveGlassEffectRtdb(
       enabled: clean.enabled,
       intensity: clean.intensity,
     });
+    clearCachedGlassEffect();
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/glassEffect');
   }
@@ -663,6 +684,8 @@ export async function saveSeoSettingsRtdb(seo: SeoSettings): Promise<void> {
       metaTitle: clean.metaTitle,
       metaDescription: clean.metaDescription,
     });
+    clearCachedSeoSettings();
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/seo');
   }
@@ -690,6 +713,7 @@ export async function savePaymentGatewaysRtdb(
     };
     // update() so the sibling `emonpay` (wallet deposit) node is not erased
     await update(gatewaysRef, payload);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/automatedGateways');
   }
@@ -760,6 +784,7 @@ export async function saveGeneralSettingsRtdb(
       updatedAtMs: Date.now(),
     };
     await set(generalRef, payload);
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/general');
   }
@@ -783,6 +808,8 @@ export async function saveMaintenanceSettingsRtdb(
       updatedAtMs: Date.now(),
     };
     await set(maintenanceRef, payload);
+    clearCachedMaintenance();
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'settings/maintenance');
   }
@@ -799,6 +826,7 @@ export async function saveCategoriesRtdb(
     } else {
       await set(categoriesRef, payload);
     }
+    clearCachedCategories();
   } catch (error) {
     throw mapRtdbError(error, 'settings/categories');
   }
@@ -865,6 +893,8 @@ export async function saveBannersRtdb(
         updatedAtMs: Date.now(),
       });
     }
+    clearCachedBanners();
+    clearCachedSiteSettings();
   } catch (error) {
     throw mapRtdbError(error, 'banners');
   }
@@ -916,6 +946,7 @@ export async function saveGameRtdb(
       ref(rtdb, `games/${product.id}`),
       serializeGameForRtdb(product, sortOrder)
     );
+    clearCachedCatalog();
   } catch (error) {
     throw mapRtdbError(error, `games/${product.id}`);
   }
@@ -933,6 +964,7 @@ export async function saveGamePackagesRtdb(
       ref(rtdb, `games/${productId}/packages`),
       serializePackagesForRtdb(packages)
     );
+    clearCachedCatalog();
   } catch (error) {
     throw mapRtdbError(error, `games/${productId}/packages`);
   }
@@ -946,6 +978,7 @@ export async function deleteGameRtdb(
   await ensureRtdbGamesSeeded(allProducts, alreadyRtdbBacked);
   try {
     await remove(ref(rtdb, `games/${productId}`));
+    clearCachedCatalog();
   } catch (error) {
     throw mapRtdbError(error, `games/${productId}`);
   }

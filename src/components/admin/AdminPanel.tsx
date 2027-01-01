@@ -71,6 +71,7 @@ import {
   saveSupportSettingsRtdb,
   saveThemeColorRtdb,
 } from '../../services/realtimeCmsService';
+import { clearAllStorefrontCaches } from '../../utils/storefrontCache';
 import type {
   AdminAuditLogRecord,
   AutomatedGatewaySettings,
@@ -1469,6 +1470,7 @@ export function AdminPanel({
                     showToast(formatClearDataSummary(summary));
                   }}
                   onFullResetCompleted={(summary) => {
+                    clearAllStorefrontCaches();
                     setOrders([]);
                     setDeposits([]);
                     setTickets([]);

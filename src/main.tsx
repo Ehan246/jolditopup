@@ -7,9 +7,18 @@ import 'swiper/css';
 import 'swiper/css/navigation';
 import 'swiper/css/pagination';
 import './index.css';
-import { applyThemeColorToDocument, getCachedThemeColor } from './utils/adminLogic';
+import {
+  applyGlassEffectToDocument,
+  applyThemeColorToDocument,
+  getCachedThemeColor,
+} from './utils/adminLogic';
+import { getCachedGlassEffect } from './utils/storefrontCache';
 
 applyThemeColorToDocument(getCachedThemeColor());
+const cachedGlass = getCachedGlassEffect();
+if (cachedGlass) {
+  applyGlassEffectToDocument(cachedGlass);
+}
 
 createRoot(document.getElementById('root')!).render(
   <HelmetProvider>

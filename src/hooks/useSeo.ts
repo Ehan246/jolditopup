@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeSeoSettings } from '../services/realtimeCmsService';
 import type { SeoSettings } from '../types/store';
 import {
+  clearCachedSeoSettings,
+  getCachedSeoSettings,
+  saveCachedSeoSettings,
+} from '../utils/storefrontCache';
+import {
   applySeoMetadataToDocument,
   DEFAULT_SEO_META_DESCRIPTION,
   DEFAULT_SEO_META_TITLE,
@@ -48,15 +53,22 @@ export function useSeo(options: UseSeoOptions = {}) {
   }
 
   const [seoSettings, setSeoSettings] = useState<SeoSettings>(
-    DEFAULT_SEO_SETTINGS
+    () => getCachedSeoSettings() ?? DEFAULT_SEO_SETTINGS
   );
 
   useEffect(() => {
-    const unsub = subscribeSeoSettings((nextSeo) => {
-      setSeoSettings({
+    const unsub = subscribeSeoSettings((nextSeo, meta) => {
+      if (meta.isError) return;
+      const cleanSeo: SeoSettings = {
         metaTitle: nextSeo.metaTitle,
         metaDescription: nextSeo.metaDescription,
-      });
+      };
+      setSeoSettings(cleanSeo);
+      if (meta.exists) {
+        saveCachedSeoSettings(cleanSeo);
+      } else {
+        clearCachedSeoSettings();
+      }
     });
     return () => unsub();
   }, []);

@@ -181,21 +181,31 @@ export async function uploadToCloudinary(
 }
 
 /**
- * Uploads a homepage banner image to Cloudinary and returns the 1920x600 transformed URL.
+ * Uploads a homepage banner image to Cloudinary as-is and returns the original secure URL
+ * (no automatic cropping or resizing transformation applied).
  */
 export async function uploadBannerToCloudinary(
   file: File | Blob,
   onProgress?: (percent: number) => void
-): Promise<{ imageUrl: string; rawSecureUrl: string; publicId: string }> {
+): Promise<{
+  imageUrl: string;
+  rawSecureUrl: string;
+  publicId: string;
+  width: number;
+  height: number;
+  bytes: number;
+}> {
   const result = await uploadToCloudinary(file, {
     folder: 'joldi_banners',
     onProgress,
   });
-  const imageUrl = transformCloudinaryBannerUrl(result.secure_url);
   return {
-    imageUrl,
+    imageUrl: result.secure_url,
     rawSecureUrl: result.secure_url,
     publicId: result.public_id,
+    width: result.width,
+    height: result.height,
+    bytes: result.bytes,
   };
 }
 

@@ -5,6 +5,8 @@ import {
   BANNER_TARGET_WIDTH,
   computeBannerCropRect,
   computeSquareCropRect,
+  evaluateBannerAspectRatio,
+  formatAspectRatioLabel,
   formatFileBytes,
   validateBannerImageFile,
   validateFaviconImageFile,
@@ -142,5 +144,40 @@ test('validateFaviconImageFile accepts PNG/JPG/WebP/ICO under 10MB and rejects i
   assert.equal(validateFaviconImageFile({ type: 'application/pdf', size: 1024 }).valid, false);
   assert.equal(validateFaviconImageFile({ type: 'image/png', size: 0 }).valid, false);
   assert.equal(validateFaviconImageFile({ type: 'image/png', size: 15 * 1024 * 1024 }).valid, false);
+});
+
+test('evaluateBannerAspectRatio warns when far from recommended 3.2:1 and stays silent for matching ratios', () => {
+  assert.equal(evaluateBannerAspectRatio(0, 600), null);
+  assert.equal(evaluateBannerAspectRatio(1920, 0), null);
+
+  assert.equal(formatAspectRatioLabel(1920, 600), '16:5');
+  assert.equal(formatAspectRatioLabel(1920, 1080), '16:9');
+  assert.equal(formatAspectRatioLabel(1000, 1000), '1:1');
+
+  const exact = evaluateBannerAspectRatio(1920, 600);
+  assert.ok(exact);
+  assert.equal(exact.isFarFromRecommended, false);
+  assert.equal(exact.direction, 'match');
+  assert.equal(exact.message, undefined);
+
+  const close = evaluateBannerAspectRatio(1200, 400);
+  assert.ok(close);
+  assert.equal(close.isFarFromRecommended, false);
+  assert.equal(close.direction, 'match');
+
+  const hd16x9 = evaluateBannerAspectRatio(1920, 1080);
+  assert.ok(hd16x9);
+  assert.equal(hd16x9.isFarFromRecommended, true);
+  assert.equal(hd16x9.direction, 'too-tall');
+  assert.match(hd16x9.message ?? '', /16:9/);
+  assert.match(hd16x9.message ?? '', /taller/);
+  assert.match(hd16x9.message ?? '', /without auto-cropping/);
+
+  const ultraWide = evaluateBannerAspectRatio(4000, 800);
+  assert.ok(ultraWide);
+  assert.equal(ultraWide.isFarFromRecommended, true);
+  assert.equal(ultraWide.direction, 'too-wide');
+  assert.match(ultraWide.message ?? '', /5:1/);
+  assert.match(ultraWide.message ?? '', /wider/);
 });
 

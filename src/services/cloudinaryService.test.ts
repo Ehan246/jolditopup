@@ -10,6 +10,7 @@ import {
   transformCloudinaryLogoUrl,
   transformCloudinaryPackageIconUrl,
   transformCloudinaryPopupUrl,
+  uploadBannerToCloudinary,
 } from './cloudinaryService.ts';
 
 test('CLOUDINARY_CONFIG exposes expected Cloud Name, unsigned preset, and endpoint', () => {
@@ -93,4 +94,43 @@ test('applyCloudinaryTransformation avoids duplicating identical transformations
 
   assert.equal(isCloudinaryUrl(alreadyTransformed), true);
   assert.equal(isCloudinaryUrl(nonCloudinary), false);
+});
+
+test('uploadBannerToCloudinary preserves original secure_url without /c_fill,w_1920,h_600/', async () => {
+  const rawUrl =
+    'https://res.cloudinary.com/llejx9eu/image/upload/v1741876543/joldi_banners/original_16_9.png';
+  const prevFetch = globalThis.fetch;
+  const prevXhr = (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest;
+
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        secure_url: rawUrl,
+        public_id: 'joldi_banners/original_16_9',
+        width: 1920,
+        height: 1080,
+        format: 'png',
+        bytes: 425120,
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  delete (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest;
+
+  try {
+    const uploaded = await uploadBannerToCloudinary(
+      new Blob(['fake-image'], { type: 'image/png' })
+    );
+    assert.equal(uploaded.imageUrl, rawUrl);
+    assert.equal(uploaded.rawSecureUrl, rawUrl);
+    assert.equal(uploaded.publicId, 'joldi_banners/original_16_9');
+    assert.equal(uploaded.width, 1920);
+    assert.equal(uploaded.height, 1080);
+    assert.equal(uploaded.bytes, 425120);
+    assert.doesNotMatch(uploaded.imageUrl, /c_fill,w_1920,h_600/);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevXhr !== undefined) {
+      (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = prevXhr;
+    }
+  }
 });

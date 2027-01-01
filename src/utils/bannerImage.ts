@@ -1,5 +1,7 @@
 export const BANNER_TARGET_WIDTH = 1920;
 export const BANNER_TARGET_HEIGHT = 600;
+export const RECOMMENDED_BANNER_ASPECT_RATIO = BANNER_TARGET_WIDTH / BANNER_TARGET_HEIGHT;
+export const BANNER_ASPECT_TOLERANCE_RATIO = 0.2;
 export const MAX_BANNER_INPUT_BYTES = 15 * 1024 * 1024;
 export const TARGET_BANNER_COMPRESSED_BYTES = 600 * 1024;
 
@@ -27,6 +29,92 @@ export interface ProcessedBannerImage {
   originalBytes: number;
   compressedBytes: number;
   mimeType: string;
+}
+
+export interface BannerAspectCheck {
+  width: number;
+  height: number;
+  ratio: number;
+  ratioLabel: string;
+  recommendedRatio: number;
+  isFarFromRecommended: boolean;
+  direction: 'match' | 'too-tall' | 'too-wide';
+  message?: string;
+}
+
+export interface OriginalBannerPreview {
+  previewUrl: string;
+  width: number;
+  height: number;
+  originalBytes: number;
+  mimeType: string;
+  aspectCheck: BannerAspectCheck | null;
+}
+
+function gcd(a: number, b: number): number {
+  let x = Math.abs(Math.round(a));
+  let y = Math.abs(Math.round(b));
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x || 1;
+}
+
+export function formatAspectRatioLabel(width: number, height: number): string {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return '—';
+  }
+  const divisor = gcd(width, height);
+  const simpW = Math.round(width / divisor);
+  const simpH = Math.round(height / divisor);
+  if (simpW <= 32 && simpH <= 32) {
+    return `${simpW}:${simpH}`;
+  }
+  return `${(width / height).toFixed(2)}:1`;
+}
+
+export function evaluateBannerAspectRatio(
+  width: number,
+  height: number,
+  recommendedRatio = RECOMMENDED_BANNER_ASPECT_RATIO,
+  toleranceRatio = BANNER_ASPECT_TOLERANCE_RATIO
+): BannerAspectCheck | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  const ratio = width / height;
+  const ratioLabel = formatAspectRatioLabel(width, height);
+  const relativeDiff = (ratio - recommendedRatio) / recommendedRatio;
+  const isFarFromRecommended = Math.abs(relativeDiff) > toleranceRatio;
+
+  if (!isFarFromRecommended) {
+    return {
+      width,
+      height,
+      ratio,
+      ratioLabel,
+      recommendedRatio,
+      isFarFromRecommended: false,
+      direction: 'match',
+    };
+  }
+
+  const direction = ratio < recommendedRatio ? 'too-tall' : 'too-wide';
+  const shapeDesc = direction === 'too-tall' ? 'taller' : 'wider';
+  const message = `Image ratio ${ratioLabel} (${width}×${height}) is ${shapeDesc} than the recommended 3.2:1 (e.g. 1920×600). It will be uploaded as-is without auto-cropping, and the homepage slider will crop edges to fill the banner frame.`;
+
+  return {
+    width,
+    height,
+    ratio,
+    ratioLabel,
+    recommendedRatio,
+    isFarFromRecommended: true,
+    direction,
+    message,
+  };
 }
 
 export function validateBannerImageFile(file: {
@@ -132,6 +220,50 @@ function canvasToBlob(
       quality
     );
   });
+}
+
+/**
+ * Validates a banner image file and reads its original dimensions/aspect ratio
+ * without cropping, resizing, or re-encoding the image.
+ */
+export async function inspectBannerImageFile(
+  file: File
+): Promise<OriginalBannerPreview> {
+  const check = validateBannerImageFile(file);
+  if (!check.valid) {
+    throw new Error(check.error ?? 'Invalid banner image.');
+  }
+
+  const previewUrl = URL.createObjectURL(file);
+  try {
+    const dims = await new Promise<{ width: number; height: number }>(
+      (resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          resolve({
+            width: img.naturalWidth || img.width || 0,
+            height: img.naturalHeight || img.height || 0,
+          });
+        };
+        img.onerror = () => {
+          reject(new Error('Could not decode the selected image file.'));
+        };
+        img.src = previewUrl;
+      }
+    );
+
+    return {
+      previewUrl,
+      width: dims.width,
+      height: dims.height,
+      originalBytes: file.size,
+      mimeType: file.type || 'image/*',
+      aspectCheck: evaluateBannerAspectRatio(dims.width, dims.height),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(previewUrl);
+    throw err;
+  }
 }
 
 export async function processBannerImageFile(

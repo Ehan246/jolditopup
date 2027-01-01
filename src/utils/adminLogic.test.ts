@@ -3172,9 +3172,9 @@ test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit acros
 
   assert.match(bannerOnlyHtml, /hero-banner-glow-frame w-full max-w-full mx-0 rounded-2xl overflow-visible/);
   assert.match(bannerOnlyHtml, /hero-carousel-stage relative w-full max-w-full mx-0 rounded-\[13px\] overflow-hidden/);
-  assert.match(bannerOnlyHtml, /w-full h-full object-cover object-center block/);
-  assert.doesNotMatch(bannerOnlyHtml, /object-contain/);
-  assert.doesNotMatch(bannerOnlyHtml, /blur-2xl/);
+  assert.match(bannerOnlyHtml, /object-contain object-center/);
+  assert.match(bannerOnlyHtml, /sm:object-cover/);
+  assert.match(bannerOnlyHtml, /blur-2xl/);
 
   const overlayBannerHtml = renderToStaticMarkup(
     React.createElement(HeroCarousel, {
@@ -3196,9 +3196,8 @@ test('HeroCarousel renders full-bleed edge-to-edge object-cover banner fit acros
   );
 
   assert.match(overlayBannerHtml, /hero-carousel-stage/);
-  assert.match(overlayBannerHtml, /min-h-\[190px\] sm:min-h-0/);
-  assert.match(overlayBannerHtml, /w-full h-full object-cover object-center block/);
-  assert.doesNotMatch(overlayBannerHtml, /object-contain/);
+  assert.match(overlayBannerHtml, /object-contain object-center/);
+  assert.match(overlayBannerHtml, /sm:object-cover/);
 
   const dangerHtml = renderToStaticMarkup(
     React.createElement(AdminDangerZoneSection, {

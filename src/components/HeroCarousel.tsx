@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, ImageOff } from 'lucide-react';
 import { A11y, Autoplay, Navigation, Pagination } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -18,13 +18,6 @@ function isExternalHttpUrl(url?: string): boolean {
   return Boolean(url && /^https?:\/\//i.test(url.trim()));
 }
 
-function clampMobileAspect(naturalWidth: number, naturalHeight: number): number | null {
-  if (!naturalWidth || !naturalHeight) return null;
-  const ratio = naturalWidth / naturalHeight;
-  if (!Number.isFinite(ratio) || ratio <= 0) return null;
-  return Math.min(3.4, Math.max(1.6, Number(ratio.toFixed(4))));
-}
-
 export function HeroCarousel({
   slides,
   general,
@@ -34,8 +27,6 @@ export function HeroCarousel({
   onScrollToGames,
 }: HeroCarouselProps) {
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [slideAspects, setSlideAspects] = useState<Record<string, number>>({});
-  const [activeIndex, setActiveIndex] = useState(0);
 
   if (loading) {
     return <SkeletonBanner />;
@@ -121,13 +112,6 @@ export function HeroCarousel({
     onSelectProduct(target);
   };
 
-  const recordNaturalAspect = (imgKey: string, img: HTMLImageElement | null) => {
-    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return;
-    const ratio = clampMobileAspect(img.naturalWidth, img.naturalHeight);
-    if (!ratio) return;
-    setSlideAspects((prev) => (prev[imgKey] === ratio ? prev : { ...prev, [imgKey]: ratio }));
-  };
-
   const renderSlideContent = (slide: HeroSlide, index: number) => {
     const imgKey = `${slide.id}::${slide.imageUrl}`;
     const imgFailed = Boolean(failedImages[imgKey]);
@@ -147,25 +131,39 @@ export function HeroCarousel({
     const isExternal = isExternalHttpUrl(resolvedLink);
 
     const hasSlideImage = Boolean(slide.imageUrl && slide.imageUrl.trim());
-    const mediaImageClass = 'w-full h-full object-cover object-center block';
+    const mediaImageClass =
+      'relative z-[1] w-full h-auto max-h-full object-contain object-center [mask-image:linear-gradient(to_bottom,transparent_0%,black_5%,black_95%,transparent_100%)] sm:[mask-image:none] sm:h-full sm:object-cover block';
 
     const mediaLayer = (
       <>
         {hasSlideImage && !imgFailed ? (
-          <img
-            ref={(el) => recordNaturalAspect(imgKey, el)}
-            src={slide.imageUrl}
-            alt={effectiveTitle || 'Promotional banner'}
-            referrerPolicy="no-referrer"
-            onLoad={(e) => recordNaturalAspect(imgKey, e.currentTarget)}
-            onError={() =>
-              setFailedImages((prev) => ({
-                ...prev,
-                [imgKey]: true,
-              }))
-            }
-            className={mediaImageClass}
-          />
+          <>
+            <img
+              src={slide.imageUrl}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              className="sm:hidden absolute inset-0 w-full h-full object-cover scale-125 blur-2xl brightness-75 saturate-150 pointer-events-none select-none"
+            />
+            <div
+              aria-hidden="true"
+              className="sm:hidden absolute inset-0 bg-gradient-to-b from-slate-950/25 via-transparent to-slate-950/45 pointer-events-none"
+            />
+            <div className="relative z-[1] w-full h-full pt-1 pb-5 sm:p-0 flex items-center justify-center">
+              <img
+                src={slide.imageUrl}
+                alt={effectiveTitle || 'Promotional banner'}
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({
+                    ...prev,
+                    [imgKey]: true,
+                  }))
+                }
+                className={mediaImageClass}
+              />
+            </div>
+          </>
         ) : hasSlideImage && imgFailed ? (
           <div
             aria-hidden="true"
@@ -182,7 +180,7 @@ export function HeroCarousel({
 
         {hasOverlayText && (
           <div
-            className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/15"
+            className="absolute inset-0 z-[2] bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/15"
             aria-hidden="true"
           />
         )}
@@ -204,7 +202,7 @@ export function HeroCarousel({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Open promotional banner link"
-              className="block w-full h-full overflow-hidden"
+              className="relative block w-full h-full overflow-hidden"
             >
               {mediaLayer}
             </a>
@@ -213,13 +211,13 @@ export function HeroCarousel({
               type="button"
               onClick={() => handleInternalRedirect(resolvedLink)}
               aria-label="Open promotional banner destination"
-              className="block w-full h-full overflow-hidden cursor-pointer text-left"
+              className="relative block w-full h-full overflow-hidden cursor-pointer text-left"
             >
               {mediaLayer}
             </button>
           )
         ) : !hasOverlayText ? (
-          <div className="w-full h-full overflow-hidden">
+          <div className="relative w-full h-full overflow-hidden">
             {mediaLayer}
           </div>
         ) : (
@@ -279,35 +277,16 @@ export function HeroCarousel({
     );
   };
 
-  const safeIndex = activeIndex % slides.length;
-  const activeSlide = slides[safeIndex];
-  const activeImgKey = `${activeSlide.id}::${activeSlide.imageUrl}`;
-  const activeHasOverlayText = Boolean(
-    (safeIndex === 0 ? general?.heroTitle?.trim() || activeSlide.title : activeSlide.title) ||
-      activeSlide.eyebrow ||
-      (safeIndex === 0
-        ? general?.heroSubtitle?.trim() || activeSlide.subtitle
-        : activeSlide.subtitle)
-  );
-  const mobileAspect = slideAspects[activeImgKey] ?? 3.2;
-  const stageStyle = {
-    '--hero-mobile-aspect': String(mobileAspect),
-  } as CSSProperties;
-
   const swiperKey = slides.map((s) => `${s.id}:${s.imageUrl}`).join('|');
 
   return (
     <div className="hero-banner-glow-frame w-full max-w-full mx-0 rounded-2xl overflow-visible">
       <section
         aria-label="Featured promotions"
-        style={stageStyle}
-        className={`hero-carousel-stage relative w-full max-w-full mx-0 rounded-[13px] overflow-hidden bg-[var(--card-bg-dark)] ${
-          activeHasOverlayText ? 'min-h-[190px] sm:min-h-0' : ''
-        }`}
+        className="hero-carousel-stage relative w-full max-w-full mx-0 rounded-[13px] overflow-hidden bg-[var(--card-bg-dark)]"
       >
         <Swiper
           key={swiperKey}
-          onSlideChange={(swiper) => setActiveIndex(swiper.realIndex ?? 0)}
           onResize={(swiper) => swiper.update()}
           observer={true}
           observeParents={true}

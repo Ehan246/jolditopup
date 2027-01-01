@@ -488,12 +488,11 @@ html[data-glass="on"] .glass-navbar-dark {
 }
 
 .hero-carousel-stage {
-  aspect-ratio: var(--hero-mobile-aspect, 16 / 5);
+  height: 172px;
 }
 
 @media (min-width: 640px) {
   .hero-carousel-stage {
-    aspect-ratio: auto;
     height: 280px;
   }
 }
@@ -528,7 +527,7 @@ html[data-glass="on"] .glass-navbar-dark {
 }
 
 .hero-swiper .swiper-pagination {
-  bottom: 6px !important;
+  bottom: 8px !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
   width: auto !important;
